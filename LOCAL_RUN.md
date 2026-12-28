@@ -485,3 +485,35 @@ Der Upload-/Import-Einstieg bleibt der Freestyle-App vorbehalten; die
 FE-App zeigt alle Anträge (inkl. der dort erstellten, mit
 NEU-Markierung in der Freestyle-Liste) und führt den Prüf- und
 Freigabe-Workflow aus.
+
+### Weissseiten-Fix (per Headless-Browser-Render verifiziert)
+
+Die FE-App blieb im Browser weiss, obwohl alle HTTP-/Modul-Checks
+grün waren. Per echtem Render (Headless-Chromium) als dreifache
+Ursache nachgewiesen und behoben:
+
+1. **Höhe 0 (die eigentliche Weissseite):** Der handgebauten
+   `index.html` fehlte das Standard-Full-Height-CSS der generierten
+   FE-Apps. Die Component-UIArea und die DynamicPage kollabierten auf
+   Höhe 0 – die App war vollständig im DOM aufgebaut, aber unsichtbar.
+   Fix: `html, body, body > div, #container, #container-uiarea { height: 100%; }`
+   im `<style>` der `index.html`.
+2. **Kein Initial-Load / „NewPage"-Warnung:** Im Manifest muss
+   `initialLoad: true` direkt in den `settings` des List-Report-Targets
+   stehen (nicht in den `tableSettings`), und die Navigation braucht
+   den Entity-Set-Schlüssel:
+   `"navigation": { "PurchaseRequests": { "detail": { "route": "PurchaseRequestsObjectPage" } } }`
+   (so wie im offiziellen CAP-FE-Template). Vorher zeigte die Liste
+   nur „To start, set the relevant filters and choose Go" und warf die
+   Warnung „creation mode 'NewPage' … navigation configuration missing".
+3. **`Component-preload.js` 404:** Die einzige harte Console-Fehlermeldung
+   (404 + MIME-Refusal, CAP-Fallback liefert HTML). Behoben durch ein
+   echtes, mit dem UI5-Tooling (`ui5 build preload`) generiertes
+   `Component-preload.js` im Webapp-Ordner (enthält Component + Manifest;
+   bei Manifest-Änderungen neu generieren!).
+
+Nach dem Fix rendert die Liste per Headless-Render sofort alle
+9 Anträge (Screenshot + DOM verifiziert); die Freestyle-App rendert
+unverändert. Verbleibende Console-Einträge sind Standalone-Rauschen
+(LREP-Flex-404 „Application startup continues", P13n-Deprecation,
+`storeInnerAppStateAsync` ohne ushell) und blockieren nichts.

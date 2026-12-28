@@ -56,3 +56,15 @@ Das Chart wurde deshalb entfernt; die FE-App ist jetzt ein reiner
 List Report + Object Page. Der Donut existiert weiterhin in der
 Freestyle-App — dort als `sap.suite.ui.microchart.InteractiveDonutChart`,
 und diese Bibliothek wird vom CDN ausgeliefert.
+
+## Weissseiten-Fix (Standalone-Betrieb)
+
+Drei Verdrahtungs-Details, ohne die die App im Browser weiss bleibt
+(per Headless-Render nachgewiesen, Details in `LOCAL_RUN.md` §9):
+die `index.html` braucht das Full-Height-CSS
+(`html, body, body > div, #container, #container-uiarea { height: 100%; }`,
+sonst kollabiert die DynamicPage auf Höhe 0); das Manifest braucht
+`initialLoad: true` in den List-Report-`settings` plus die Navigation
+mit Entity-Set-Schlüssel; und es liegt ein echtes, mit
+`ui5 build preload` generiertes `Component-preload.js` im Webapp-Ordner
+(bei Manifest-Änderungen neu generieren).
