@@ -354,6 +354,31 @@ einen nichtssagenden „Error"-Dialog. Zwei Änderungen:
    blockierte Prüfungen, unbekannter Benutzer) im Fehlerobjekt
    steckt. Ein generisches „Error" wird nie mehr allein angezeigt.
 
+### Fix-Runde 6 (Freestyle-UI): Layout im Fiori-Elements-Stil (Wunsch der Benutzerin)
+
+Die Freestyle-App spricht jetzt dieselbe Layout-Sprache wie die
+Fiori-Elements-App – reines View-Layout, **keine** Verhaltensänderung
+(alle Controls, IDs, Bindings und Handler unverändert, Controller und
+Service unberührt):
+
+- **Liste = List Report** (`sap.f.DynamicPage`): Titelbereich
+  „Meine Anträge" mit der Demo-Benutzer-Auswahl, die Filterleiste im
+  einklappbaren Seitenkopf, darunter die Visual-Filter-Karte und die
+  Tabelle wie bisher.
+- **Detail = Object Page** (`sap.uxap.ObjectPageLayout`): Kopf mit
+  Angebotsnummer, Filiale, Status und den Kennzahlen (Betrag, Werk,
+  Quelle, Angebotsdatum, PO-Nummer); Abschnitte über die Ankerleiste:
+  **Antragsdaten** (mit Funktionstrennungs-Hinweis und Formular),
+  **Positionen**, **Original-Beleg**, **Aktionen**, **Ablauf /
+  Historie**. Die früheren Karten sind in die Abschnitte überführt.
+- Dafür stehen `sap.uxap` und `sap.f` neu in den Libraries des
+  Freestyle-Manifests.
+- Per Headless-Render verifiziert: Liste und Detail rendern im neuen
+  Layout; Beispiel-A-Import (NEU-Zeile), Detail-Navigation,
+  Benutzerwechsel + Position bestätigen + „Als geprüft markieren"
+  (Status wird Geprüft) und der Säulen-Filter inkl. „Alle anzeigen"
+  funktionieren wie vorher.
+
 ---
 
 ## 3. Die fünf Beispiele

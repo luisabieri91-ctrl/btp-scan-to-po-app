@@ -1,14 +1,13 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
-  xmlns:micro="sap.suite.ui.microchart"
+  xmlns:micro="sap.suite.ui.microchart" xmlns:f="sap.f"
   controllerName="scan2po.review.controller.List" displayBlock="true">
-  <!-- Analytical List Page (Freestyle-UI5), Aufbau von oben nach unten:
-       1. Filterleiste: Lieferant und Filiale als Input mit Suchhilfe
-          (Value Help + Vorschlagsliste, SAP-artig), Status und Quelle
-          als durchsuchbare ComboBox, dazu Suche und Sortierung.
-       2. Visual Filter (ColumnMicroChart: Betrag nach Filiale).
-       3. Tabelle mit Workflow-Aktionen auf der Auswahl (Als geprüft
-          markieren / Freigeben / Bestellung anlegen – gleiche Labels und
-          Button-Typen wie in der Detail-View).
+  <!-- List Report im Fiori-Elements-Stil (sap.f.DynamicPage): Titelbereich
+       mit Demo-Benutzer-Auswahl, die Filterleiste im einklappbaren
+       Seitenkopf, darunter der Visual Filter (ColumnMicroChart: Betrag
+       nach Filiale) und die Tabelle mit den Workflow-Aktionen – dieselbe
+       Bildsprache wie die Fiori-Elements-Liste. Reines View-Layout: Alle
+       Controls, IDs, Bindings und Handler sind unveraendert aus dem
+       frueheren Page-Layout uebernommen.
        Darunter die zwei Eingaenge (F1 / F1a):
        - "Foto aufnehmen": verstecktes File-Input mit capture="environment"
          -> oeffnet auf dem Handy die Rueckkamera, Mehrfachauswahl = mehrseitiger
@@ -18,179 +17,196 @@
        Beide Eingaenge laufen danach in dieselbe Extraktions-Pipeline (F1c/F2).
        Die Inputs sind reine HTML-Elemente (core:HTML), die Change-Events
        haengt der List-Controller nach dem Rendering daran.
-       Rechts oben: Demo-Benutzer wechseln (Funktionstrennung).
        Navigation ins Detail: Zeile anklicken (itemPress). -->
-  <Page title="Meine Antraege">
-    <headerContent>
-      <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
-        tooltip="Aktiver Demo-Benutzer (Funktionstrennung)">
-        <core:Item key="USER01" text="Anna Erfasser (USER01) – Erfasser"/>
-        <core:Item key="USER02" text="Peter Prüfer (USER02) – Prüfer"/>
-        <core:Item key="USER03" text="Laura Freigeber (USER03) – Freigeber"/>
-        <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
-      </Select>
-    </headerContent>
+  <Page showHeader="false">
     <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
     <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
 
-    <VBox class="alpContent">
+    <f:DynamicPage>
+      <f:title>
+        <f:DynamicPageTitle>
+          <f:heading>
+            <Title text="Meine Anträge" level="H1"/>
+          </f:heading>
+          <f:actions>
+            <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
+              tooltip="Aktiver Demo-Benutzer (Funktionstrennung)">
+              <core:Item key="USER01" text="Anna Erfasser (USER01) – Erfasser"/>
+              <core:Item key="USER02" text="Peter Prüfer (USER02) – Prüfer"/>
+              <core:Item key="USER03" text="Laura Freigeber (USER03) – Freigeber"/>
+              <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
+            </Select>
+          </f:actions>
+        </f:DynamicPageTitle>
+      </f:title>
 
-      <!-- 1. Filterleiste (wirkt live auf die Tabelle) -->
-      <OverflowToolbar class="alpCard alpFilterBar">
-        <Label text="Lieferant"/>
-        <Input id="filterSupplier" width="14rem" placeholder="Alle"
-          showValueHelp="true" valueHelpRequest=".onSupplierValueHelp"
-          showSuggestion="true" suggestionItems="{vh>/suppliers}"
-          change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
-          tooltip="Lieferant: tippen für Vorschläge oder Suchhilfe öffnen">
-          <suggestionItems>
-            <core:ListItem key="{vh>name}" text="{vh>name}" additionalText="{vh>id}"/>
-          </suggestionItems>
-        </Input>
-        <Label text="Status"/>
-        <ComboBox id="filterStatus" width="11rem"
-          change=".onFilterChange" selectionChange=".onFilterChange">
-          <core:Item key="" text="Alle"/>
-          <core:Item key="Entwurf" text="Entwurf"/>
-          <core:Item key="Geprueft" text="Geprüft"/>
-          <core:Item key="Freigegeben" text="Freigegeben"/>
-          <core:Item key="BestellungAngelegt" text="Bestellung angelegt"/>
-          <core:Item key="Fehler" text="Fehler"/>
-        </ComboBox>
-        <Label text="Filiale"/>
-        <Input id="filterPlant" width="14rem" placeholder="Alle"
-          showValueHelp="true" valueHelpRequest=".onPlantValueHelp"
-          showSuggestion="true" suggestionItems="{vh>/plants}"
-          change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
-          tooltip="Filiale: tippen für Vorschläge oder Suchhilfe öffnen">
-          <suggestionItems>
-            <core:ListItem key="{vh>plant}" text="{vh>storeName}" additionalText="{vh>plant}"/>
-          </suggestionItems>
-        </Input>
-        <Label text="Quelle"/>
-        <ComboBox id="filterSource" width="9rem"
-          change=".onFilterChange" selectionChange=".onFilterChange">
-          <core:Item key="" text="Alle"/>
-          <core:Item key="PDF" text="PDF"/>
-          <core:Item key="Photo" text="Foto"/>
-          <core:Item key="Email" text="E-Mail"/>
-          <core:Item key="Manuell" text="Manuell"/>
-          <core:Item key="Beispiel" text="Beispiel"/>
-        </ComboBox>
-        <Label text="Suche"/>
-        <SearchField id="searchField" width="13rem" placeholder="Angebotsnr. / Lieferant"
-          liveChange=".onSearchLive" search=".onSearchLive"/>
-        <ToolbarSpacer/>
-        <Label text="Sortieren"/>
-        <Select id="sortSelect" change=".onSortChange">
-          <core:Item key="created" text="Erstellt am"/>
-          <core:Item key="total" text="Betrag"/>
-          <core:Item key="status" text="Status"/>
-        </Select>
-      </OverflowToolbar>
+      <f:header>
+        <f:DynamicPageHeader pinnable="true">
+          <f:content>
+            <!-- Filterleiste (wirkt live auf die Tabelle) -->
+            <OverflowToolbar class="alpCard alpFilterBar">
+              <Label text="Lieferant"/>
+              <Input id="filterSupplier" width="14rem" placeholder="Alle"
+                showValueHelp="true" valueHelpRequest=".onSupplierValueHelp"
+                showSuggestion="true" suggestionItems="{vh>/suppliers}"
+                change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
+                tooltip="Lieferant: tippen für Vorschläge oder Suchhilfe öffnen">
+                <suggestionItems>
+                  <core:ListItem key="{vh>name}" text="{vh>name}" additionalText="{vh>id}"/>
+                </suggestionItems>
+              </Input>
+              <Label text="Status"/>
+              <ComboBox id="filterStatus" width="11rem"
+                change=".onFilterChange" selectionChange=".onFilterChange">
+                <core:Item key="" text="Alle"/>
+                <core:Item key="Entwurf" text="Entwurf"/>
+                <core:Item key="Geprueft" text="Geprüft"/>
+                <core:Item key="Freigegeben" text="Freigegeben"/>
+                <core:Item key="BestellungAngelegt" text="Bestellung angelegt"/>
+                <core:Item key="Fehler" text="Fehler"/>
+              </ComboBox>
+              <Label text="Filiale"/>
+              <Input id="filterPlant" width="14rem" placeholder="Alle"
+                showValueHelp="true" valueHelpRequest=".onPlantValueHelp"
+                showSuggestion="true" suggestionItems="{vh>/plants}"
+                change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
+                tooltip="Filiale: tippen für Vorschläge oder Suchhilfe öffnen">
+                <suggestionItems>
+                  <core:ListItem key="{vh>plant}" text="{vh>storeName}" additionalText="{vh>plant}"/>
+                </suggestionItems>
+              </Input>
+              <Label text="Quelle"/>
+              <ComboBox id="filterSource" width="9rem"
+                change=".onFilterChange" selectionChange=".onFilterChange">
+                <core:Item key="" text="Alle"/>
+                <core:Item key="PDF" text="PDF"/>
+                <core:Item key="Photo" text="Foto"/>
+                <core:Item key="Email" text="E-Mail"/>
+                <core:Item key="Manuell" text="Manuell"/>
+                <core:Item key="Beispiel" text="Beispiel"/>
+              </ComboBox>
+              <Label text="Suche"/>
+              <SearchField id="searchField" width="13rem" placeholder="Angebotsnr. / Lieferant"
+                liveChange=".onSearchLive" search=".onSearchLive"/>
+              <ToolbarSpacer/>
+              <Label text="Sortieren"/>
+              <Select id="sortSelect" change=".onSortChange">
+                <core:Item key="created" text="Erstellt am"/>
+                <core:Item key="total" text="Betrag"/>
+                <core:Item key="status" text="Status"/>
+              </Select>
+            </OverflowToolbar>
+          </f:content>
+        </f:DynamicPageHeader>
+      </f:header>
 
-      <!-- 2. Visual Filter: ColumnMicroChart (Betrag nach Filiale),
-           Saeulen-Auswahl filtert die Tabelle. Vertikale Saeulen statt
-           der frueheren Status-Balken (Entscheidung der Benutzerin):
-           eine Saeule pro Filiale, Hoehe proportional zum Gesamtbetrag
-           der Filiale, der volle Betrag steht als displayValue ueber
-           jeder Saeule ("CHF 5'588") – nichts wird abgeschnitten.
-           Die Daten kommen aus einer serverseitigen $apply-Aggregation
-           (groupby plant/storeName, sum totalAmount). -->
-      <VBox class="alpCard alpVfCard">
-        <HBox alignItems="Center" justifyContent="SpaceBetween" class="alpCardHead">
-          <Title text="Visual Filter – Betrag nach Filiale" level="H3"/>
-          <Button text="Alle anzeigen" icon="sap-icon://clear-filter" type="Transparent"
-            press=".onResetPlantFilter"
-            tooltip="Filial-Filter des Visual Filters zuruecksetzen"/>
-        </HBox>
-        <VBox class="alpVfBody">
-          <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="10rem"
-            allowColumnLabels="true" class="alpColumnChart"/>
-          <Text id="plantEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
+      <f:content>
+        <VBox class="alpContent">
+
+          <!-- Visual Filter: ColumnMicroChart (Betrag nach Filiale),
+               Saeulen-Auswahl filtert die Tabelle. Vertikale Saeulen statt
+               der frueheren Status-Balken (Entscheidung der Benutzerin):
+               eine Saeule pro Filiale, Hoehe proportional zum Gesamtbetrag
+               der Filiale, der volle Betrag steht als displayValue ueber
+               jeder Saeule ("CHF 5'588") – nichts wird abgeschnitten.
+               Die Daten kommen aus einer serverseitigen $apply-Aggregation
+               (groupby plant/storeName, sum totalAmount). -->
+          <VBox class="alpCard alpVfCard">
+            <HBox alignItems="Center" justifyContent="SpaceBetween" class="alpCardHead">
+              <Title text="Visual Filter – Betrag nach Filiale" level="H3"/>
+              <Button text="Alle anzeigen" icon="sap-icon://clear-filter" type="Transparent"
+                press=".onResetPlantFilter"
+                tooltip="Filial-Filter des Visual Filters zuruecksetzen"/>
+            </HBox>
+            <VBox class="alpVfBody">
+              <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="10rem"
+                allowColumnLabels="true" class="alpColumnChart"/>
+              <Text id="plantEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
+            </VBox>
+          </VBox>
+
+          <!-- Tabelle -->
+          <Table id="requestsTable" items="{/PurchaseRequests}"
+            mode="MultiSelect" selectionChange=".onSelectionChange" itemPress=".onItemPress">
+            <headerToolbar>
+              <OverflowToolbar>
+                <Title text="Anträge" level="H2"/>
+                <ToolbarSpacer/>
+                <Button text="E-Mail-Eingang" icon="sap-icon://inbox" press=".onInboxPress"/>
+                <Button text="Als geprüft markieren" icon="sap-icon://checklist" press=".onReviewSelected"
+                  enabled="{view>/hasSelection}"
+                  tooltip="Ausgewählte Anträge im Status Entwurf als geprüft markieren (nur Prüfer)"/>
+                <Button text="Freigeben" icon="sap-icon://accept" type="Emphasized" press=".onReleaseSelected"
+                  enabled="{view>/hasSelection}"
+                  tooltip="Ausgewählte Anträge im Status Geprüft freigeben (nur Freigeber)"/>
+                <Button text="Bestellung anlegen" icon="sap-icon://sales-order" type="Accept"
+                  press=".onCreatePoForSelected" enabled="{view>/hasSelection}"
+                  tooltip="Bestellung für alle ausgewählten Anträge im Status Freigegeben anlegen"/>
+                <ToolbarSeparator/>
+                <Button text="Foto aufnehmen" icon="sap-icon://camera" press=".onPhotoPress"/>
+                <MenuButton text="PDF hochladen" icon="sap-icon://upload">
+                  <menu>
+                    <Menu>
+                      <MenuItem text="Eigene PDF wählen…" icon="sap-icon://document" press=".onPdfPress"/>
+                      <MenuItem text="Beispiel A: Standard-Angebot" icon="sap-icon://example-projects" press=".onSampleA"/>
+                      <MenuItem text="Beispiel B: Angebot mit Problemen" icon="sap-icon://alert" press=".onSampleB"/>
+                      <MenuItem text="Beispiel C: Abgelaufen / Betrieb geschlossen" icon="sap-icon://locked" press=".onSampleC"/>
+                      <MenuItem text="Beispiel D: Neueröffnung Filiale" icon="sap-icon://building" press=".onSampleD"/>
+                      <MenuItem text="Beispiel E: Lokaler Direktlieferant (Bäckerei)" icon="sap-icon://retail-store" press=".onSampleE"/>
+                    </Menu>
+                  </menu>
+                </MenuButton>
+              </OverflowToolbar>
+            </headerToolbar>
+            <columns>
+              <Column><Text text="Lieferantennr."/></Column>
+              <Column><Text text="Lieferant"/></Column>
+              <Column><Text text="Filialnr."/></Column>
+              <Column><Text text="Filiale"/></Column>
+              <Column hAlign="End"><Text text="Betrag"/></Column>
+              <Column><Text text="Status"/></Column>
+              <Column><Text text="Quelle"/></Column>
+              <Column><Text text="PO-Nummer"/></Column>
+            </columns>
+            <items>
+              <ColumnListItem type="Navigation">
+                <cells>
+                  <Text text="{supplierId}"/>
+                  <HBox alignItems="Center">
+                    <Text text="{supplierName}"/>
+                    <!-- NEU-Markierung: gesetzt bei Anlage ueber Upload /
+                         E-Mail-Import (isNew), geloescht beim Oeffnen der
+                         Detailansicht. Seed-Daten haben kein isNew -> kein Badge. -->
+                    <ObjectStatus text="NEU" icon="sap-icon://new" state="Information"
+                      visible="{isNew}" class="sapUiSmallMarginBegin"/>
+                  </HBox>
+                  <Text text="{plant}"/>
+                  <Text text="{storeName}"/>
+                  <!-- Betrag als Text aus der ROHEN Zahl (fmtAmount, de-CH).
+                       targetType 'any' ist Pflicht: Ohne sie formatiert das
+                       OData-V4-Modell den Decimal-Wert VOR dem Formatter mit
+                       dem OData-Typ im Anzeige-Locale vor ("1,312.00" en /
+                       "1.312,00" de) – Number() scheitert an der Gruppierung
+                       und ALLE Betraege >= 1'000 wurden "NaN" (Detail-Header
+                       und Positionen-Gesamt ebenso). Mit 'any' erhaelt der
+                       Formatter den Rohwert. Kein ObjectNumber verwenden:
+                       es parst den formatierten String ebenfalls erneut. -->
+                  <HBox justifyContent="End" alignItems="Center">
+                    <Text text="{path: 'totalAmount', formatter: '.fmtAmount', targetType: 'any'}"/>
+                    <Text text="{currency}" class="sapUiTinyMarginBegin"/>
+                  </HBox>
+                  <ObjectStatus
+                    text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
+                    icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"
+                    state="{= ${status} === 'Geprueft' ? 'Information' : ${status} === 'Freigegeben' ? 'Success' : ${status} === 'BestellungAngelegt' ? 'Success' : ${status} === 'Fehler' ? 'Error' : 'None'}"/>
+                  <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : (${sourceType} === 'Email' ? 'E-Mail' : (${sourceType} === 'Manuell' ? 'Manuell' : 'PDF'))}"/>
+                  <Text text="{poNumber}"/>
+                </cells>
+              </ColumnListItem>
+            </items>
+          </Table>
         </VBox>
-      </VBox>
-
-      <!-- 3. Tabelle -->
-      <Table id="requestsTable" items="{/PurchaseRequests}"
-        mode="MultiSelect" selectionChange=".onSelectionChange" itemPress=".onItemPress">
-        <headerToolbar>
-          <OverflowToolbar>
-            <Title text="Anträge" level="H2"/>
-            <ToolbarSpacer/>
-            <Button text="E-Mail-Eingang" icon="sap-icon://inbox" press=".onInboxPress"/>
-            <Button text="Als geprüft markieren" icon="sap-icon://checklist" press=".onReviewSelected"
-              enabled="{view>/hasSelection}"
-              tooltip="Ausgewählte Anträge im Status Entwurf als geprüft markieren (nur Prüfer)"/>
-            <Button text="Freigeben" icon="sap-icon://accept" type="Emphasized" press=".onReleaseSelected"
-              enabled="{view>/hasSelection}"
-              tooltip="Ausgewählte Anträge im Status Geprüft freigeben (nur Freigeber)"/>
-            <Button text="Bestellung anlegen" icon="sap-icon://sales-order" type="Accept"
-              press=".onCreatePoForSelected" enabled="{view>/hasSelection}"
-              tooltip="Bestellung für alle ausgewählten Anträge im Status Freigegeben anlegen"/>
-            <ToolbarSeparator/>
-            <Button text="Foto aufnehmen" icon="sap-icon://camera" press=".onPhotoPress"/>
-            <MenuButton text="PDF hochladen" icon="sap-icon://upload">
-              <menu>
-                <Menu>
-                  <MenuItem text="Eigene PDF wählen…" icon="sap-icon://document" press=".onPdfPress"/>
-                  <MenuItem text="Beispiel A: Standard-Angebot" icon="sap-icon://example-projects" press=".onSampleA"/>
-                  <MenuItem text="Beispiel B: Angebot mit Problemen" icon="sap-icon://alert" press=".onSampleB"/>
-                  <MenuItem text="Beispiel C: Abgelaufen / Betrieb geschlossen" icon="sap-icon://locked" press=".onSampleC"/>
-                  <MenuItem text="Beispiel D: Neueröffnung Filiale" icon="sap-icon://building" press=".onSampleD"/>
-                  <MenuItem text="Beispiel E: Lokaler Direktlieferant (Bäckerei)" icon="sap-icon://retail-store" press=".onSampleE"/>
-                </Menu>
-              </menu>
-            </MenuButton>
-          </OverflowToolbar>
-        </headerToolbar>
-        <columns>
-          <Column><Text text="Lieferantennr."/></Column>
-          <Column><Text text="Lieferant"/></Column>
-          <Column><Text text="Filialnr."/></Column>
-          <Column><Text text="Filiale"/></Column>
-          <Column hAlign="End"><Text text="Betrag"/></Column>
-          <Column><Text text="Status"/></Column>
-          <Column><Text text="Quelle"/></Column>
-          <Column><Text text="PO-Nummer"/></Column>
-        </columns>
-        <items>
-          <ColumnListItem type="Navigation">
-            <cells>
-              <Text text="{supplierId}"/>
-              <HBox alignItems="Center">
-                <Text text="{supplierName}"/>
-                <!-- NEU-Markierung: gesetzt bei Anlage ueber Upload /
-                     E-Mail-Import (isNew), geloescht beim Oeffnen der
-                     Detailansicht. Seed-Daten haben kein isNew -> kein Badge. -->
-                <ObjectStatus text="NEU" icon="sap-icon://new" state="Information"
-                  visible="{isNew}" class="sapUiSmallMarginBegin"/>
-              </HBox>
-              <Text text="{plant}"/>
-              <Text text="{storeName}"/>
-              <!-- Betrag als Text aus der ROHEN Zahl (fmtAmount, de-CH).
-                   targetType 'any' ist Pflicht: Ohne sie formatiert das
-                   OData-V4-Modell den Decimal-Wert VOR dem Formatter mit
-                   dem OData-Typ im Anzeige-Locale vor ("1,312.00" en /
-                   "1.312,00" de) – Number() scheitert an der Gruppierung
-                   und ALLE Betraege >= 1'000 wurden "NaN" (Detail-Header
-                   und Positionen-Gesamt ebenso). Mit 'any' erhaelt der
-                   Formatter den Rohwert. Kein ObjectNumber verwenden:
-                   es parst den formatierten String ebenfalls erneut. -->
-              <HBox justifyContent="End" alignItems="Center">
-                <Text text="{path: 'totalAmount', formatter: '.fmtAmount', targetType: 'any'}"/>
-                <Text text="{currency}" class="sapUiTinyMarginBegin"/>
-              </HBox>
-              <ObjectStatus
-                text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
-                icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"
-                state="{= ${status} === 'Geprueft' ? 'Information' : ${status} === 'Freigegeben' ? 'Success' : ${status} === 'BestellungAngelegt' ? 'Success' : ${status} === 'Fehler' ? 'Error' : 'None'}"/>
-              <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : (${sourceType} === 'Email' ? 'E-Mail' : (${sourceType} === 'Manuell' ? 'Manuell' : 'PDF'))}"/>
-              <Text text="{poNumber}"/>
-            </cells>
-          </ColumnListItem>
-        </items>
-      </Table>
-    </VBox>
+      </f:content>
+    </f:DynamicPage>
   </Page>
 </mvc:View>

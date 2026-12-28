@@ -1,1 +1,93 @@
-{"_version":"1.58.0","sap.app":{"dataSources":{"mainService":{"settings":{"odataVersion":"4.0"},"type":"OData","uri":"/odata/v4/scan-to-po/"}},"description":"PDF pruefen, Felder korrigieren, Bestellung anlegen (Platzhalter)","id":"scan2po.review","title":"Scan-to-PO Review","type":"application"},"sap.ui5":{"dependencies":{"libs":{"sap.m":{},"sap.ui.core":{},"sap.suite.ui.microchart":{}},"minUI5Version":"1.120.0"},"models":{"":{"dataSource":"mainService","preload":true,"settings":{"autoExpandSelect":true,"operationMode":"Server"}}},"resources":{"css":[{"uri":"css/style.css"}]},"rootView":{"id":"app","type":"XML","viewName":"scan2po.review.view.App"},"routing":{"config":{"controlAggregation":"pages","controlId":"app","routerClass":"sap.m.routing.Router","type":"View","viewPath":"scan2po.review.view","viewType":"XML"},"routes":[{"name":"list","pattern":"","target":"list"},{"name":"detail","pattern":"request/{ID}/{IsActiveEntity}","target":"detail"},{"name":"inbox","pattern":"inbox","target":"inbox"}],"targets":{"detail":{"viewLevel":2,"viewName":"Detail"},"inbox":{"viewLevel":2,"viewName":"Inbox"},"list":{"viewLevel":1,"viewName":"List"}}}}}
+{
+  "_version": "1.58.0",
+  "sap.app": {
+    "dataSources": {
+      "mainService": {
+        "settings": {
+          "odataVersion": "4.0"
+        },
+        "type": "OData",
+        "uri": "/odata/v4/scan-to-po/"
+      }
+    },
+    "description": "PDF pruefen, Felder korrigieren, Bestellung anlegen (Platzhalter)",
+    "id": "scan2po.review",
+    "title": "Scan-to-PO Review",
+    "type": "application"
+  },
+  "sap.ui5": {
+    "dependencies": {
+      "libs": {
+        "sap.m": {},
+        "sap.ui.core": {},
+        "sap.suite.ui.microchart": {},
+        "sap.uxap": {},
+        "sap.f": {}
+      },
+      "minUI5Version": "1.120.0"
+    },
+    "models": {
+      "": {
+        "dataSource": "mainService",
+        "preload": true,
+        "settings": {
+          "autoExpandSelect": true,
+          "operationMode": "Server"
+        }
+      }
+    },
+    "resources": {
+      "css": [
+        {
+          "uri": "css/style.css"
+        }
+      ]
+    },
+    "rootView": {
+      "id": "app",
+      "type": "XML",
+      "viewName": "scan2po.review.view.App"
+    },
+    "routing": {
+      "config": {
+        "controlAggregation": "pages",
+        "controlId": "app",
+        "routerClass": "sap.m.routing.Router",
+        "type": "View",
+        "viewPath": "scan2po.review.view",
+        "viewType": "XML"
+      },
+      "routes": [
+        {
+          "name": "list",
+          "pattern": "",
+          "target": "list"
+        },
+        {
+          "name": "detail",
+          "pattern": "request/{ID}/{IsActiveEntity}",
+          "target": "detail"
+        },
+        {
+          "name": "inbox",
+          "pattern": "inbox",
+          "target": "inbox"
+        }
+      ],
+      "targets": {
+        "detail": {
+          "viewLevel": 2,
+          "viewName": "Detail"
+        },
+        "inbox": {
+          "viewLevel": 2,
+          "viewName": "Inbox"
+        },
+        "list": {
+          "viewLevel": 1,
+          "viewName": "List"
+        }
+      }
+    }
+  }
+}
