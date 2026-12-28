@@ -40,7 +40,10 @@
           <Label text="Lieferbedingungen"/><Input value="{paymentTerms}"/>
           <Label text="Quelle"/><Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : (${sourceType} === 'Email' ? 'E-Mail-Eingang' : 'PDF-Upload')}"/>
           <Label text="Seiten / Fotos"/><Text text="{pageCount}"/>
-          <Label text="Status"/><ObjectStatus text="{status}"/>
+          <Label text="Status"/><ObjectStatus
+            text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
+            icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"
+            state="{= ${status} === 'Geprueft' ? 'Information' : ${status} === 'Freigegeben' ? 'Success' : ${status} === 'BestellungAngelegt' ? 'Success' : ${status} === 'Fehler' ? 'Error' : 'None'}"/>
           <Label text="PO-Nummer"/><Text text="{poNumber}"/>
           <Label text="Fehler"/><Text text="{poError}"/>
         </f:SimpleForm>
@@ -79,7 +82,7 @@
         <VBox id="bapiMessages" class="sapUiSmallMarginTop"/>
         <HBox class="sapUiSmallMarginTop">
           <VBox class="sapUiSmallMarginEnd">
-            <Button text="Als geprueft markieren" press=".onMarkReviewed"
+            <Button text="Als geprüft markieren" press=".onMarkReviewed"
               enabled="{= ${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf'}"/>
             <Text text="Nur Prüfer (USER02), nur im Status Entwurf"
               visible="{= !(${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf')}"/>

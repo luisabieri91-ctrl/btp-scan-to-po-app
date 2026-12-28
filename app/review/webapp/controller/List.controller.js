@@ -6,8 +6,9 @@ sap.ui.define([
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
   "sap/ui/model/Sorter",
-  "sap/ui/core/Item"
-], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, Item) {
+  "sap/ui/core/Item",
+  "sap/suite/ui/microchart/InteractiveDonutChartSegment"
+], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, Item, InteractiveDonutChartSegment) {
   "use strict";
   // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integriertes
   // Beispiel-Angebot) erzeugen je einen neuen Antrag und rufen danach
@@ -17,16 +18,20 @@ sap.ui.define([
   // Bei jeder Action wird die ID des aktiven Demo-Benutzers (Session-Modell)
   // als userId mitgegeben – der Server prueft die Rolle (Funktionstrennung).
   // Die Seite ist als Analytical List Page gestaltet: KPI-Karten und der
-  // Visual Filter (Donut) werden aus ALLEN Antraegen berechnet (eigene,
-  // ungefilterte List-Bindung), die Filterleiste wirkt nur auf die Tabelle.
+  // Visual Filter (InteractiveDonutChart) werden aus ALLEN Antraegen
+  // berechnet (eigene, ungefilterte List-Bindung), die Filterleiste
+  // wirkt nur auf die Tabelle.
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
   var STATUS_LABEL = {
     Entwurf: "Entwurf", Geprueft: "Geprüft", Freigegeben: "Freigegeben",
     BestellungAngelegt: "Bestellung angelegt", Fehler: "Fehler"
   };
-  var STATUS_COLOR = {
-    Entwurf: "#0a6ed1", Geprueft: "#0f7b5f", Freigegeben: "#df6e0c",
-    BestellungAngelegt: "#7440db", Fehler: "#bb0000"
+  // Semantische Farbe (sap.m.ValueColor) der Donut-Segmente: die Segmente
+  // selbst zeichnet das Chart-Control in der qualitativen Chart-Palette,
+  // die ValueColor erscheint als Farbmarker in der Legende des Controls.
+  var STATUS_VALUE_COLOR = {
+    Entwurf: "Neutral", Geprueft: "Good", Freigegeben: "Good",
+    BestellungAngelegt: "Neutral", Fehler: "Error"
   };
   var STATUS_ORDER = ["Entwurf", "Geprueft", "Freigegeben", "BestellungAngelegt", "Fehler"];
 
@@ -38,23 +43,6 @@ sap.ui.define([
       // KPI-Karten + Donut aktualisieren, sobald die Tabelle neue Daten hat
       this.byId("requestsTable").attachUpdateFinished(function () {
         this._refreshAnalytics();
-      }, this);
-      // Klicks auf Donut-Segmente und Legenden-Chips: das core:HTML wird bei
-      // jedem Rendern ersetzt, daher delegierter Listener per Event-Delegate
-      // (wird nach jedem Rendering des HTML-Controls neu angehaengt).
-      var oHtml = this.byId("donutHtml");
-      var that = this;
-      oHtml.addEventDelegate({
-        onAfterRendering: function () {
-          var el = oHtml.getDomRef();
-          if (el && !el._alpBound) {
-            el._alpBound = true;
-            el.addEventListener("click", function (e) {
-              var t = e.target && e.target.closest ? e.target.closest("[data-status]") : null;
-              if (t) { that._toggleStatusFilter(t.getAttribute("data-status")); }
-            });
-          }
-        }
       }, this);
       this._applySort();
     },
@@ -108,47 +96,76 @@ sap.ui.define([
       set("kpiBestelltSum", this._fmtCHF(st.byStatus.BestellungAngelegt.sum));
     },
 
+    // Visual Filter als echtes UI5-Control (InteractiveDonutChart):
+    // ein Segment pro Status mit Betrag > 0. Die Legende des Controls
+    // zeigt Label + displayedValue (% · CHF · Anzahl). Das Segment des
+    // aktuell gesetzten Status-Filters wird als ausgewaehlt markiert.
     _renderDonut: function (aData) {
       var st = this._statsByStatus(aData);
-      var oHtml = this.byId("donutHtml");
-      if (!oHtml) { return; }
+      var oChart = this.byId("statusDonut");
+      var oEmpty = this.byId("donutEmpty");
+      if (!oChart) { return; }
       var sActive = this.byId("filterStatus").getSelectedKey();
-      if (!st.total.sum) {
-        oHtml.setContent("<div class='alpDonutWrap'><span>Keine Daten</span></div>");
+      var aSeg = STATUS_ORDER.filter(function (s) { return st.byStatus[s].sum > 0; });
+      oChart.destroySegments();
+      if (!st.total.sum || !aSeg.length) {
+        oChart.setVisible(false);
+        if (oEmpty) { oEmpty.setVisible(true); }
         return;
       }
-      var C = 2 * Math.PI * 44; // Umfang bei r=44
-      var aSeg = STATUS_ORDER.filter(function (s) { return st.byStatus[s].sum > 0; });
-      var fOff = 0;
-      var sSvg = "";
-      aSeg.forEach(function (s) {
-        var fLen = st.byStatus[s].sum / st.total.sum * C;
-        var fDraw = aSeg.length > 1 ? Math.max(fLen - 2, 0.5) : fLen;
-        sSvg += "<circle class='seg' data-status='" + s + "' cx='60' cy='60' r='44' stroke='" +
-          STATUS_COLOR[s] + "' stroke-dasharray='" + fDraw.toFixed(2) + " " + (C - fDraw).toFixed(2) +
-          "' stroke-dashoffset='" + (-fOff).toFixed(2) + "' transform='rotate(-90 60 60)'/>";
-        fOff += fLen;
-      });
-      var sTotalTxt = Number(st.total.sum).toLocaleString("de-CH",
-        { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-      var sLegend = "";
+      oChart.setVisible(true);
+      if (oEmpty) { oEmpty.setVisible(false); }
+      oChart.setDisplayedSegments(aSeg.length);
       aSeg.forEach(function (s) {
         var oS = st.byStatus[s];
         var iPct = Math.round(oS.sum / st.total.sum * 100);
-        sLegend += "<button type='button' class='alpChip" + (sActive === s ? " alpChipActive" : "") +
-          "' data-status='" + s + "'><span class='alpDot' style='background:" + STATUS_COLOR[s] +
-          "'></span>" + STATUS_LABEL[s] + " · " + iPct + "% · " + this._fmtCHF(oS.sum) +
-          " · " + oS.count + " Beleg(e)</button>";
+        var oSeg = new InteractiveDonutChartSegment({
+          label: STATUS_LABEL[s],
+          value: Math.round(oS.sum * 100) / 100,
+          displayedValue: iPct + "% · " + this._fmtCHF(oS.sum) + " · " +
+            oS.count + (oS.count === 1 ? " Beleg" : " Belege"),
+          color: STATUS_VALUE_COLOR[s],
+          selected: sActive === s
+        });
+        // Status-Schluessel am Segment merken (fuer selectionChanged);
+        // Fallback ist der Abgleich ueber das (eindeutige) Label.
+        oSeg.data("status", s);
+        oChart.addSegment(oSeg);
       }, this);
-      oHtml.setContent(
-        "<div class='alpDonutWrap'>" +
-          "<svg class='alpDonut' viewBox='0 0 120 120' width='150' height='150'>" +
-            "<circle class='bg' cx='60' cy='60' r='44'/>" + sSvg +
-            "<text class='alpDonutTotal' x='60' y='59'>" + sTotalTxt + "</text>" +
-            "<text class='alpDonutUnit' x='60' y='73'>CHF gesamt</text>" +
-          "</svg>" +
-          "<div class='alpLegend'>" + sLegend + "</div>" +
-        "</div>");
+    },
+
+    // Segment im Donut angeklickt: der Visual Filter ist ein
+    // Einzel-Status-Filter. Neu ausgewaehltes Segment -> Filter auf
+    // diesen Status (andere Segmente abwaehlen); Abwahl des aktiven
+    // Segments -> Filter zuruecksetzen. Das Control erlaubt Mehrfach-
+    // auswahl, daher die anderen Segmente programmatisch abwaehlen
+    // (_bDonutSync verhindert Rekursion ueber selectionChanged).
+    onDonutSelectionChanged: function (oEvent) {
+      if (this._bDonutSync) { return; }
+      var oSegment = oEvent.getParameter("segment");
+      if (!oSegment) { return; }
+      var bSelected = oEvent.getParameter("selected");
+      var sStatus = oSegment.data("status");
+      if (!sStatus) {
+        STATUS_ORDER.forEach(function (s) {
+          if (STATUS_LABEL[s] === oSegment.getLabel()) { sStatus = s; }
+        });
+      }
+      if (!sStatus) { return; }
+      var oSel = this.byId("filterStatus");
+      if (bSelected) {
+        this._bDonutSync = true;
+        this.byId("statusDonut").getSegments().forEach(function (oSeg) {
+          if (oSeg !== oSegment && oSeg.getSelected()) { oSeg.setSelected(false); }
+        });
+        this._bDonutSync = false;
+        oSel.setSelectedKey(sStatus);
+      } else if (oSel.getSelectedKey() === sStatus) {
+        oSel.setSelectedKey("");
+      } else {
+        return; // Abwahl eines nicht aktiven Segments: Filter unveraendert
+      }
+      this._applyFilters();
     },
 
     _fillFilterOptions: function (aData) {
@@ -179,13 +196,6 @@ sap.ui.define([
     },
 
     // --- Filter / Sortierung ------------------------------------------------
-
-    _toggleStatusFilter: function (sStatus) {
-      var oSel = this.byId("filterStatus");
-      oSel.setSelectedKey(oSel.getSelectedKey() === sStatus ? "" : sStatus);
-      this._applyFilters();
-      this._refreshAnalytics(); // Donut-Chip "aktiv" neu zeichnen
-    },
 
     onResetStatusFilter: function () {
       this.byId("filterStatus").setSelectedKey("");
@@ -250,14 +260,9 @@ sap.ui.define([
     // --- Navigation in die Detailansicht ------------------------------------
 
     // Zeile anklicken (ausserhalb der Checkbox) -> Detailansicht oeffnen.
-    // In der Tabelle ist dafuer das itemPress-Event verdrahtet; der
-    // "Oeffnen"-Button in der letzten Zelle ruft denselben Handler.
+    // In der Tabelle ist dafuer das itemPress-Event verdrahtet.
     onItemPress: function (oEvent) {
       this._navToDetail(oEvent.getParameter("listItem").getBindingContext());
-    },
-
-    onOpenPress: function (oEvent) {
-      this._navToDetail(oEvent.getSource().getBindingContext());
     },
 
     _navToDetail: function (oContext) {

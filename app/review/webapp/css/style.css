@@ -1,100 +1,78 @@
-/* Scan-to-PO Review – Analytical-List-Page-Stil (helles Horizon) */
-.alpKpiRow {
-  gap: 0.5rem;
+/* Scan-to-PO Review – Analytical-List-Page-Stil (helles Horizon)
+   Weisse Karten auf ruhigem Seitenhintergrund, einheitliche Abstaende,
+   Horizon-Typografie und -Farben (Text #1d2d3e, sekundaer #5b738b,
+   Akzent #0a6ed1). */
+
+/* --- Seitenrhythmus: alle Bloecke in einer Spalte mit gleichem Abstand --- */
+.alpContent {
+  padding: 1rem 1rem 1.5rem;
+  gap: 1rem;
 }
+
+/* --- Karte (Basis fuer KPI-Karten, Visual Filter und Filterleiste) --- */
 .alpCard {
   background: #ffffff;
   border-radius: 0.75rem;
-  box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.06), 0 2px 6px rgba(27, 43, 62, 0.07);
-  padding: 0.75rem 1rem;
+  box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.05), 0 4px 12px rgba(27, 43, 62, 0.06);
+}
+
+/* --- KPI-Karten: gleich hoch, Label klein/grau, Wert gross/dunkel,
+       CHF-Summe als sekundaere Zeile, Farb-Akzent oben je Status --- */
+.alpKpiRow {
+  gap: 1rem;
 }
 .alpKpi {
-  flex: 1 1 9.5rem;
-  min-width: 9rem;
+  flex: 1 1 10rem;
+  min-width: 9.5rem;
+  min-height: 6.75rem;
+  padding: 1rem 1rem 0.875rem;
+  border-top: 3px solid #8a9ba8;
+  justify-content: flex-start;
 }
+.alpAccentTotal     { border-top-color: #1d2d3e; }
+.alpAccentEntwurf   { border-top-color: #0a6ed1; }
+.alpAccentGeprueft  { border-top-color: #0f7b5f; }
+.alpAccentFreigegeben { border-top-color: #df6e0c; }
+.alpAccentBestellt  { border-top-color: #7440db; }
 .alpKpiLabel {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   color: #5b738b;
   text-transform: uppercase;
-  letter-spacing: 0.02rem;
+  letter-spacing: 0.04rem;
 }
 .alpKpiValue {
-  font-size: 1.75rem;
+  font-size: 2rem;
   font-weight: 700;
-  line-height: 2.1rem;
+  line-height: 2.375rem;
   color: #1d2d3e;
+  margin-top: 0.25rem;
 }
-.alpValEntwurf { color: #0a6ed1; }
-.alpValGeprueft { color: #0f7b5f; }
-.alpValFreigegeben { color: #df6e0c; }
-.alpValBestellt { color: #7440db; }
 .alpKpiSub {
   font-size: 0.875rem;
   color: #5b738b;
+  margin-top: 0.125rem;
 }
-.alpDonutWrap {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-  padding: 0.25rem 0.5rem;
+
+/* --- Visual Filter (InteractiveDonutChart im Karten-Layout) --- */
+.alpVfCard {
+  padding: 1rem 1.25rem 1.125rem;
 }
-.alpDonut circle.seg {
-  fill: none;
-  stroke-width: 16;
-  cursor: pointer;
+.alpCardHead {
+  margin-bottom: 0.5rem;
 }
-.alpDonut circle.seg:hover { opacity: 0.82; }
-.alpDonut circle.bg {
-  fill: none;
-  stroke: #edf1f5;
-  stroke-width: 16;
+.alpVfBody {
+  min-height: 10rem;
 }
-.alpDonutTotal {
-  font-size: 15px;
-  font-weight: 700;
-  fill: #1d2d3e;
-  text-anchor: middle;
+.alpDonutChart {
+  min-width: 17rem;
 }
-.alpDonutUnit {
-  font-size: 8.5px;
-  fill: #5b738b;
-  text-anchor: middle;
+.alpDonutEmpty {
+  color: #5b738b;
+  font-size: 0.875rem;
 }
-.alpLegend {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-.alpChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  border: 1px solid #d7dee6;
-  background: #ffffff;
-  border-radius: 1rem;
-  padding: 0.28rem 0.8rem;
-  font-size: 0.8125rem;
-  color: #1d2d3e;
-  cursor: pointer;
-  text-align: left;
-}
-.alpChip:hover { border-color: #0a6ed1; }
-.alpChipActive {
-  border-color: #0a6ed1;
-  background: #eaf3fc;
-  font-weight: 600;
-}
-.alpDot {
-  width: 0.65rem;
-  height: 0.65rem;
-  border-radius: 50%;
-  display: inline-block;
-  flex: none;
-}
+
+/* --- Filterleiste --- */
 .alpFilterBar {
-  background: #ffffff;
-  border-radius: 0.75rem;
-  box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.06), 0 2px 6px rgba(27, 43, 62, 0.07);
-  padding: 0.25rem 0.75rem;
+  padding: 0.375rem 1rem;
 }

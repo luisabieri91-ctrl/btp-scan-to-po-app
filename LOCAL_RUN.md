@@ -111,7 +111,8 @@ Bindung); die Filterleiste wirkt nur auf die Tabelle.
 | Element | Verhalten / Wirkung |
 |---|---|
 | KPI-Karten | „Belege gesamt" (Anzahl + Summe CHF) sowie je Status (`Entwurf`, `Geprüft`, `Freigegeben`, `Bestellung angelegt`) Anzahl + Summe CHF; live berechnet |
-| Visual Filter (Donut) | Betrag (CHF) nach Status als Donut mit Legenden-Chips (Status · % · CHF · Belege). Klick auf ein Segment oder einen Chip setzt den Status-Filter der Tabelle (erneuter Klick hebt ihn auf); „Alle anzeigen" setzt den Status-Filter zurück |
+| Visual Filter (Donut) | Betrag (CHF) nach Status als echtes UI5-Control (`sap.suite.ui.microchart.InteractiveDonutChart`); die Control-Legende zeigt pro Segment Status, % · CHF · Anzahl Belege. Klick auf ein Segment setzt den Status-Filter der Tabelle (erneuter Klick auf das aktive Segment hebt ihn auf; der Visual Filter ist ein Einzel-Status-Filter); „Alle anzeigen" setzt den Status-Filter zurück |
+| Status-Anzeige | Der Status wird in der Liste (Spalte „Status") und im Detail-Kopf als `ObjectStatus` mit Icon und semantischer Farbe angezeigt: `Entwurf` = Dokument/grau, `Geprüft` = Checkliste/blau (Information), `Freigegeben` = Haken/grün (Success), `Bestellung angelegt` = Auftrag/grün (Success), `Fehler` = Error/rot. Die Filter- und Donut-Logik arbeitet weiterhin mit den Status-Schlüsseln (`Entwurf`, `Geprueft`, …) |
 | Filter „Lieferant" | Dropdown mit allen Lieferanten aus den Daten, Filter auf `supplierName` |
 | Filter „Status" | Dropdown (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler); wird vom Visual Filter mitgeführt |
 | Filter „Filiale" | Dropdown mit allen Werken aus den Daten (Werk + Filialname), Filter auf `plant` |
@@ -126,18 +127,17 @@ Bindung); die Filterleiste wirkt nur auf die Tabelle.
 | „Foto aufnehmen" | immer (Extraktion serverseitig nur für Erfasser) | Kamera/Dateiauswahl, Fotos werden zu einer PDF gemerged |
 | „E-Mail-Eingang" | immer | Wechselt in die Postfach-View |
 | Zeilen-Auswahl (Checkboxen, Mehrfachauswahl) | immer | Markiert Anträge für die Listen-Aktionen |
-| „Prüfen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Für jeden ausgewählten Antrag im Status `Entwurf` wird `markReviewed` mit dem aktuellen Demo-Benutzer aufgerufen (serverseitig nur Prüfer, Erfasser ≠ Prüfer, tiefe Positionen müssen bestätigt sein); andere Status werden übersprungen. Ergebnisliste pro Antrag: Erfolg oder Ablehnungs-Meldung des Servers |
-| „Genehmigen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Wie „Prüfen", aber `release` für Anträge im Status `Geprüft` (serverseitig nur Freigeber, Prüfer ≠ Freigeber) |
-| „Bestellung anlegen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Legt für jeden ausgewählten Antrag im Status `Freigegeben` die Bestellung an (aktueller Demo-Benutzer wird `poCreatedBy`); andere Status werden übersprungen. Danach erscheint eine **Ergebnisliste** pro Antrag: Bestellnummer oder Blockier-Grund (nicht freigegeben / erste RETURN-E-Meldung). Liste wird aktualisiert. |
-| Zeile anklicken (ausserhalb der Checkbox) | immer | Öffnet die Detail-View |
-| „Öffnen" (Button in jeder Zeile) | immer | Öffnet die Detail-View desselben Antrags |
+| „Als geprüft markieren" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Ein Klick führt die Aktion sofort aus (kein Zwischendialog): Für jeden ausgewählten Antrag im Status `Entwurf` wird `markReviewed` mit dem aktuellen Demo-Benutzer aufgerufen (serverseitig nur Prüfer, Erfasser ≠ Prüfer, tiefe Positionen müssen bestätigt sein); andere Status werden übersprungen. Danach Ergebnisliste pro Antrag: Erfolg oder Ablehnungs-Meldung des Servers |
+| „Freigeben" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Wie „Als geprüft markieren" (ein Klick, Ergebnisliste danach), aber `release` für Anträge im Status `Geprüft` (serverseitig nur Freigeber, Prüfer ≠ Freigeber) |
+| „Bestellung anlegen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Ein Klick legt die Bestellung sofort an (kein Zwischendialog): für jeden ausgewählten Antrag im Status `Freigegeben` (aktueller Demo-Benutzer wird `poCreatedBy`); andere Status werden übersprungen. Danach erscheint eine **Ergebnisliste** pro Antrag: Bestellnummer oder Blockier-Grund (nicht freigegeben / erste RETURN-E-Meldung). Liste wird aktualisiert. |
+| Zeile anklicken (ausserhalb der Checkbox) | immer | Öffnet die Detail-View (kein eigener „Öffnen"-Button mehr in der Zeile) |
 
 **Detail-View**
 
 | Button | Aktiv wenn | Wirkung |
 |---|---|---|
 | „Bestätigen" (pro Position, Confidence < 0.80) | Rolle Prüfer | Bestätigt die Position (`confirmItem`); Hinweis-Tooltip erklärt die Rollenbindung |
-| „Als geprueft markieren" | Rolle Prüfer **und** Status `Entwurf` (Hinweis sonst: „Nur Prüfer (USER02), nur im Status Entwurf") | Validierung + Status `Geprueft` |
+| „Als geprüft markieren" | Rolle Prüfer **und** Status `Entwurf` (Hinweis sonst: „Nur Prüfer (USER02), nur im Status Entwurf") | Validierung + Status `Geprueft` |
 | „Freigeben" | Rolle Freigeber **und** Status `Geprueft` (Hinweis sonst: „Nur Freigeber (USER03), nur im Status Geprüft") | Status `Freigegeben` |
 | „Bestellung anlegen" | Status `Freigegeben` — **jeder** Benutzer (Hinweis sonst: „Ab Status Freigegeben verfügbar (jeder Benutzer)") | BAPI-Anlage; RETURN-Tabelle wird als MessageStrips angezeigt |
 
