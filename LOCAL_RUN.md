@@ -636,6 +636,26 @@ Einkäufer). Beispiel: Antrag als `USER01` „als geprüft markieren" wird
 vom Server mit der Funktionstrennungs-Meldung abgelehnt; mit `USER02`
 (nach dem Bestätigen unsicherer Positionen) funktioniert es.
 
+### Rückmeldungen der Workflow-Aktionen (sichtbare Meldungen)
+
+Jeder Klick auf eine der drei Workflow-Aktionen zeigt in der FE-App
+eine Meldung – Erfolg wie Fehler:
+
+- **Erfolg:** Die gebundenen Aktionen melden per `req.info(...)`
+  (CAP `sap-messages`) einen vollständigen Satz, den Fiori Elements
+  als Informations-Dialog zeigt: „Antrag wurde als geprüft markiert.",
+  „Antrag wurde freigegeben." bzw. „Bestellung **4500000123** wurde
+  angelegt." (Nummer aus dem echten Aktionsergebnis, nicht hartcodiert).
+- **Fehler:** Regelverletzungen (Funktionstrennung, blockierte
+  Prüfungen) kommen als Server-Fehler mit dem deutschen Meldungstext
+  zurück und erscheinen im Fehlerdialog – nie mehr ein nacktes
+  „Error". Auch der blockierte PO-Fall (RETURN-Tabelle mit
+  E-Meldungen, `poNumber = null`) wird im gebundenen Wrapper zu einem
+  echten Fehler mit der ersten Blockier-Meldung; die Freestyle-App
+  nutzt weiter die ungebundene Aktion mit der weichen RETURN-Antwort.
+- Die Standard-Rückmeldungen von Create/Delete (Draft-Framework)
+  bleiben unverändert.
+
 ### Bewusst weggelassen (nur in der Freestyle-App)
 
 - Demo-Benutzer-Umschalter in der Kopfzeile

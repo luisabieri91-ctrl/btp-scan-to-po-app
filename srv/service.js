@@ -383,8 +383,14 @@ module.exports = cds.service.impl(async function () {
   this.on('markReviewed', async (req) => doMarkReviewed(req, req.data.requestID, req.data.userId));
 
   // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
-  this.on('markReviewedBound', 'PurchaseRequests', async (req) =>
-    doMarkReviewed(req, req.params[0].ID, req.data.userId));
+  // Erfolgsmeldung per req.info: CAP liefert sie im sap-messages-Header
+  // aus und Fiori Elements zeigt sie als Meldung an – ohne sie bleibt ein
+  // erfolgreicher Aktionsklick in der FE-App stumm (nur Refresh).
+  this.on('markReviewedBound', 'PurchaseRequests', async (req) => {
+    const res = await doMarkReviewed(req, req.params[0].ID, req.data.userId);
+    req.info(200, 'Antrag wurde als geprüft markiert.');
+    return res;
+  });
 
   // Nur Rolle Freigeber; Pruefer != Freigeber (Vier-Augen).
   const doRelease = async (req, requestID, userId) => {
@@ -405,8 +411,12 @@ module.exports = cds.service.impl(async function () {
   this.on('release', async (req) => doRelease(req, req.data.requestID, req.data.userId));
 
   // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
-  this.on('releaseBound', 'PurchaseRequests', async (req) =>
-    doRelease(req, req.params[0].ID, req.data.userId));
+  // Erfolgsmeldung per req.info (sap-messages) – siehe markReviewedBound.
+  this.on('releaseBound', 'PurchaseRequests', async (req) => {
+    const res = await doRelease(req, req.params[0].ID, req.data.userId);
+    req.info(200, 'Antrag wurde freigegeben.');
+    return res;
+  });
 
   // --- F9/F10/F11: PO anlegen per BAPI_PO_CREATE1 (Mock, idempotent) --------
   // Einzige Vorbedingung: Status "Freigegeben". Die Freigabe ist das
@@ -456,8 +466,24 @@ module.exports = cds.service.impl(async function () {
   this.on('createPurchaseOrder', async (req) => doCreatePurchaseOrder(req, req.data.requestID, req.data.userId));
 
   // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
-  this.on('createPurchaseOrderBound', 'PurchaseRequests', async (req) =>
-    doCreatePurchaseOrder(req, req.params[0].ID, req.data.userId));
+  // Erfolgsmeldung mit der echten Bestellnummer per req.info
+  // (sap-messages). Der blockierte Fall (RETURN-Tabelle mit E-Meldungen)
+  // kommt aus doCreatePurchaseOrder als normales Ergebnis mit
+  // poNumber = null zurueck; fuer die FE-App wird daraus hier ein echter
+  // Fehler mit der ersten Blockier-Meldung, damit FE einen verstaendlichen
+  // Fehlerdialog zeigt statt stumm zu bleiben. (Die Freestyle-App nutzt
+  // weiter die ungebundene Aktion mit der weichen RETURN-Antwort.)
+  this.on('createPurchaseOrderBound', 'PurchaseRequests', async (req) => {
+    const res = await doCreatePurchaseOrder(req, req.params[0].ID, req.data.userId);
+    if (res && res.poNumber) {
+      req.info(200, res.message && res.message.includes('Bereits angelegt')
+        ? res.message
+        : `Bestellung ${res.poNumber} wurde angelegt.`);
+    } else if (res && res.message) {
+      return req.error(400, res.message);
+    }
+    return res;
+  });
 
   // --- NEU-Markierung loeschen (Detailansicht wurde geoeffnet) -------------
   // Keine Rollenpruefung: reine Lesebestaetigung. Idempotent.
