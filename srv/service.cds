@@ -40,6 +40,16 @@ service ScanToPoService {
 
   entity PurchaseRequestItems as projection on scan2po.PurchaseRequestItems;
 
+  /**
+   * Original-Belege (Task D): Bytes der hochgeladenen Dateien, pro
+   * Antrag genau ein Beleg. Media-Zugriff ueber
+   * GET /SourceDocuments(<requestID>)/content (Content-Type aus
+   * mimeType). Nur lesend exponiert; geschrieben wird ausschliesslich
+   * serverseitig in uploadAndExtract nach bestandenem Datei-Guard.
+   */
+  @readonly
+  entity SourceDocuments as projection on scan2po.SourceDocuments;
+
   /** Werteliste der vorhandenen Lieferanten (Suchhilfe im FE-Filter). */
   @readonly
   entity Suppliers as select from scan2po.PurchaseRequests {
@@ -94,8 +104,15 @@ service ScanToPoService {
    * pageCount: PDF-Seiten bzw. Anzahl der Fotos.
    * Funktionstrennung: nur Rolle Erfasser; userId = Demo-Benutzer (USER01..USER04),
    * ohne Angabe gilt USER01.
+   * fileContent/fileMimeType (optional, Task D + Datei-Guard): Base64-Bytes
+   * der hochgeladenen Datei. Kommen Bytes mit, prueft der Server Signatur
+   * (Magic Bytes: nur PDF/JPG/PNG) und Groesse (max. 10 MB); bei Ablehnung
+   * wird der Draft verworfen – es bleibt kein Antrag zurueck. Gueltige
+   * Dateien werden als SourceDocument zum Antrag gespeichert und sind in
+   * der Detailansicht wieder abrufbar. Beispiele und E-Mail-Mock senden
+   * keine Bytes (vertrauenswuerdige Demo-Assets, kein Guard).
    */
-  action uploadAndExtract(requestID : UUID, fileName : String, sourceType : String, pageCount : Integer, userId : String, variant : String) returns {
+  action uploadAndExtract(requestID : UUID, fileName : String, sourceType : String, pageCount : Integer, userId : String, variant : String, fileContent : LargeString, fileMimeType : String) returns {
     extractedFields : Integer;   // Anzahl extrahierter Felder
     avgConfidence   : Decimal(4,3);
     sourceType      : String;    // tatsaechlich verarbeiteter Eingangskanal

@@ -42,7 +42,7 @@ function requireRole(req, userId, role, stepLabel) {
 }
 
 module.exports = cds.service.impl(async function () {
-  const { PurchaseRequests, PurchaseRequestItems, EmailInbox } = this.entities;
+  const { PurchaseRequests, PurchaseRequestItems, EmailInbox, SourceDocuments } = this.entities;
 
   // --- Draft-aware Lookup ---------------------------------------------------
   // PurchaseRequests ist @odata.draft.enabled: per POST neu angelegte Saetze
@@ -134,11 +134,81 @@ module.exports = cds.service.impl(async function () {
     };
   };
 
+  // --- Datei-Guard + Original-Beleg (Task D) --------------------------------
+  // Sanity-Guard fuer Uploads mit echten Bytes (PDF/Foto): Whitelist
+  // PDF/JPG/PNG ueber die Magic Bytes (NICHT ueber die Endung – eine
+  // umbenannte Textdatei wird erkannt) und Groessenlimit 10 MB. Das ist
+  // eine Typ-/Groessen-Pruefung, KEIN Virenscan; produktiv gehoert der
+  // SAP Malware Scanning Service vor die Ablage (LOCAL_RUN.md §7).
+  // Beispiele und E-Mail-Mock senden keine Bytes und sind ausgenommen
+  // (vertrauenswuerdige Demo-Assets).
+  const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+  const detectUploadType = (buf) => {
+    if (buf.length >= 5 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46 && buf[4] === 0x2D) return 'application/pdf'; // %PDF-
+    if (buf.length >= 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg'; // FFD8FF
+    if (buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png'; // 89504E47
+    return null;
+  };
+  const checkUpload = (fileContent) => {
+    let buf;
+    try { buf = Buffer.from(fileContent, 'base64'); } catch { buf = Buffer.alloc(0); }
+    if (!buf.length) return { ok: false, message: 'Die hochgeladene Datei ist leer oder konnte nicht gelesen werden.' };
+    if (buf.length > MAX_UPLOAD_BYTES) {
+      return { ok: false, message: `Datei zu gross: Maximal 10 MB sind erlaubt (diese Datei: ${(buf.length / 1024 / 1024).toFixed(1)} MB).` };
+    }
+    const mime = detectUploadType(buf);
+    if (!mime) {
+      return { ok: false, message: 'Dateityp nicht erlaubt: Es werden nur PDF, JPG und PNG akzeptiert. Geprüft wird die Datei-Signatur (Magic Bytes), nicht nur die Endung.' };
+    }
+    return { ok: true, buf, mime };
+  };
+  // Draft eines abgelehnten Uploads entsorgen, damit KEIN Antrag
+  // zurueckbleibt. Laeuft NACH der Antwort in eigenem Kontext
+  // (cds.spawn) als Roh-SQL direkt auf der DB-Schicht (cds.db), jede
+  // Anweisung einzeln committet. Warum so umstaendlich (alles per
+  // Headless-/API-Tests nachgemessen):
+  //  - Loeschen in der Request-Transaktion wuerde das req.reject per
+  //    Rollback rueckgaengig machen.
+  //  - Ein verschachteltes this.tx() INNERHALB der Request-Transaktion
+  //    blockiert auf SQLite (DELETE hing).
+  //  - Auch ein Service-Tx nach der Antwort hing an der ZWEITEN
+  //    Schreibanweisung; die DB-Schicht mit Einzel-Commits laeuft.
+  // Positionen/Admin-Daten der Extraktion existieren zu diesem
+  // Zeitpunkt noch nicht (Guard laeuft vor der Extraktion); geloescht
+  // werden Draft-Kopf, evtl. Draft-Positionen und die Admin-Zeile.
+  const discardDraft = (requestID, draftUUID) => {
+    const attempt = async (n) => {
+      try {
+        await cds.spawn(async () => {
+          await cds.db.run('DELETE FROM ScanToPoService_PurchaseRequestItems_drafts WHERE parent_ID = ?', [requestID]);
+          await cds.db.run('DELETE FROM ScanToPoService_PurchaseRequests_drafts WHERE ID = ?', [requestID]);
+          if (draftUUID) {
+            await cds.db.run('DELETE FROM DRAFT_DraftAdministrativeData WHERE DraftUUID = ?', [draftUUID]);
+          }
+        });
+      } catch (e) {
+        if (n < 10) setTimeout(() => { attempt(n + 1); }, 300);
+      }
+    };
+    setTimeout(() => { attempt(0); }, 250);
+  };
+
   // --- F1/F1a: Upload (PDF oder Foto) + Extraktion --------------------------
   // Nur Rolle Erfasser. Ohne userId gilt USER01 (Anna Erfasser).
   this.on('uploadAndExtract', async (req) => {
-    const { requestID, fileName, sourceType, pageCount, userId, variant } = req.data;
+    const { requestID, fileName, sourceType, pageCount, userId, variant, fileContent } = req.data;
     const user = requireRole(req, userId || 'USER01', 'Erfasser', 'Upload / Extraktion');
+    // Datei-Guard VOR der Extraktion: Bei Ablehnung wird der (vom UI
+    // bereits angelegte) Draft verworfen – es bleibt kein Antrag zurueck.
+    let upload = null;
+    if (fileContent) {
+      upload = checkUpload(fileContent);
+      if (!upload.ok) {
+        const { draftUUID } = await findRequest(requestID);
+        discardDraft(requestID, draftUUID);
+        return req.reject(400, upload.message);
+      }
+    }
     const channel = sourceType === 'Photo' ? 'Photo' : 'PDF';
     // variant waehlt das Beispiel-Szenario des Mock-DOX ('retail' = Standard)
     const v = ['retail', 'problems', 'expired', 'opening', 'bakery'].includes(variant) ? variant : 'retail';
@@ -159,6 +229,14 @@ module.exports = cds.service.impl(async function () {
     const found = await findRequest(requestID);
     if (found.request && found.draftUUID) {
       await this.tx(req).send('SAVE', PurchaseRequests, { ID: requestID, IsActiveEntity: false });
+    }
+    // Original-Beleg zur (jetzt aktiven) Anforderung ablegen (Task D):
+    // Die Detailansicht verlinkt ihn ueber die Media-URL des Service.
+    if (upload) {
+      await UPSERT.into(SourceDocuments).entries({
+        requestID, fileName, mimeType: upload.mime,
+        fileSize: upload.buf.length, content: upload.buf,
+      });
     }
     return result;
   });

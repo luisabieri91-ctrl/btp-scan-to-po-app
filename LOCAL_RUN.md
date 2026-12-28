@@ -215,6 +215,72 @@ Hinweistexten sowie die Ablauf-Historie als eigene Karte.
   `sap.m.Input`, Einzahl; die falsche Schreibweise erzeugte eine
   Assertion in der Console).
 
+### Fix-Runde 2 (Service + Freestyle-UI): unsichtbare Uploads, NaN-Beträge, Detail-Politur, Original-Beleg mit Datei-Guard
+
+Alle vier Punkte wurden per **Headless-Browser-Render** (echtes UI5
+im Chromium) verifiziert, nicht nur per HTTP-Check:
+
+- **Nach „Übernehmen" erschien kein neuer Antrag in der Liste**
+  (Erfolgsmeldung ja, Zeile nein). Ursache: Das UI legt den Antrag per
+  POST auf der draft-fähigen Entität an — er liegt als **Draft**
+  (`IsActiveEntity=false`) in der Draft-Tabelle, die Listen-Query
+  liefert aber nur aktive Instanzen, und nichts aktivierte den Draft.
+  (Der E-Mail-Import war nicht betroffen: Er INSERTet programmatisch
+  direkt in die aktive Tabelle.) **Fix:** `uploadAndExtract` aktiviert
+  den Draft nach der Extraktion serverseitig (`srv.send('SAVE', …)`,
+  die programmatische Draft-Aktivierung von CAP; Erkennungsmerkmal ist
+  die `draftUUID` aus `findRequest`, weil die programmatische
+  READ-Antwort `IsActiveEntity` nicht als Feld enthält). Verifiziert
+  über den exakten API-Pfad des UI und im Render: Menü → Beispiel A →
+  neue Zeile erscheint **ohne Reload**, mit NEU-Badge und Betrag.
+- **„NaN" statt Beträgen** (Liste + Detail, alle Beträge ≥ 1'000).
+  Die Datenlage war sauber (Seeds und Mock-Extraktion liefern echte
+  Zahlen, OData liefert JSON-Zahlen). Ursache im UI: Ohne
+  `targetType: 'any'` formatiert das OData-V4-Modell Decimal-Werte
+  **vor** dem Custom-Formatter mit dem Property-Typ im Anzeige-Locale
+  vor („1,312.00" en / „1.312,00" de) — `Number()` scheitert an der
+  Gruppierung. **Fix:** Alle `fmtAmount`-/`fmtConfidence`-Bindings mit
+  `targetType: 'any'` (Listen-Betrag, Detail-Kopf, Positions-Gesamt).
+  Zusätzlich normalisiert `doExtract` alle Beträge/Mengen/Konfidenzen
+  serverseitig auf echte Zahlen und rechnet eine fehlende
+  Positionssumme aus Menge × Einzelpreis nach (Absicherung aller
+  Eingangskanäle). Render-Beweis: kein „NaN" mehr in Liste und Detail,
+  KPI-Basis bleibt CHF 10'527.
+- **Detail-Positionen „nicht schön"**: Spaltenbreiten gesetzt
+  (Materialtext flexibel, Menge 7rem, Einzelpreis 9rem, Gesamt 10rem,
+  MwSt 6rem, alle numerischen Spalten rechtsbündig), Gesamt als fetter
+  Rohwert-Text exakt über der Summenzeile. Confidence-Zelle neu:
+  Prozentwert („93 %") mit Statusfarbe plus **genau ein**
+  Zustands-Element — „Bestätigen"-Button nur bei Confidence < 0.80 und
+  unbestätigt, sonst „Bestätigt"-Status. Die Button-Sichtbarkeit läuft
+  über einen Parts+Formatter-Binding mit Rohwerten, weil die
+  zusammengesetzte Expression Binding (`< 0.8 && !== true`) im echten
+  Render falsch auswertete (Button trotz 0.93 sichtbar).
+- **Original-Beleg (Task D) + Datei-Guard**: Eigene Uploads senden
+  jetzt ihre Bytes (Base64) an `uploadAndExtract` mit. Der Server
+  prüft vor der Extraktion einen **Sanity-Guard**: Whitelist
+  PDF/JPG/PNG über die **Magic Bytes** (`%PDF-` / `FFD8FF` /
+  `89504E47` — eine umbenannte Textdatei wird erkannt) und **max.
+  10 MB**; bei Ablehnung kommt eine deutsche Fehlermeldung (400) und
+  es bleibt **kein Antrag** zurück (der UI-Client prüft vorab, sodass
+  gar kein Draft entsteht; serverseitig wird ein bereits angelegter
+  Draft nach der Antwort per DB-Cleanup verworfen — ein verschachteltes
+  `tx()` in der Request-Transaktion blockiert auf SQLite, per Test
+  nachgemessen). Gültige Dateien landen als `SourceDocuments`-Datensatz
+  (Bytes in der App-DB/SQLite, MIME aus der Signatur bestimmt) und sind
+  in der Detailkarte „Original-Beleg" per Media-URL
+  (`/odata/v4/scan-to-po/SourceDocuments(<ID>)/content`) wieder
+  abrufbar. Beispiele verlinken weiterhin das hinterlegte Beispiel-PDF;
+  Seed-/E-Mail-Anträge zeigen einen ehrlichen Hinweis, dass kein Beleg
+  gespeichert ist. Grenzen (Demo-Scope): nur die **erste** Datei wird
+  gespeichert (bei mehreren Fotos das erste), Ablage in der lokalen
+  SQLite statt Object Store, Body-Limit des Servers auf 16 MB angehoben
+  (`cds.server.body_parser.limit` in `package.json`), damit eine
+  10-MB-Datei als Base64 den Guard überhaupt erreicht. **Wichtig:**
+  Der Guard ist eine Typ-/Grössen-Sanity-Prüfung, **kein Virenscan** —
+  produktiv gehört der SAP Malware Scanning Service vor die Ablage
+  (siehe §7).
+
 ---
 
 ## 3. Die fünf Beispiele
@@ -388,7 +454,10 @@ Ablauflogik bleibt gleich, die Mocks werden durch echte Services ersetzt:
   **Alert Notification** und ein Ausnahme-Cockpit stellen sicher, dass
   Fehler nicht liegen bleiben.
 - **Dokumente & Audit**: Originalbelege liegen im **SAP Document
-  Management Service** und sind mit dem Antrag verknüpft; das
+  Management Service** und sind mit dem Antrag verknüpft; **vor der
+  Ablage scannt der SAP Malware Scanning Service jeden Upload**
+  (die lokale Demo prüft nur Dateityp per Magic Bytes und Grösse —
+  das ersetzt keinen Virenscan); das
   Workflow-Protokoll (wer, was, wann) dient als revisionsfähiges
   Audit-Log.
 
@@ -398,7 +467,7 @@ Ablauflogik bleibt gleich, die Mocks werden durch echte Services ersetzt:
 
 | Datei | Inhalt |
 |---|---|
-| `db/schema.cds` | Datenmodell: `PurchaseRequests`, `PurchaseRequestItems`, `EmailInbox` (nicht persistent) |
+| `db/schema.cds` | Datenmodell: `PurchaseRequests`, `PurchaseRequestItems`, `SourceDocuments` (Original-Belege), `EmailInbox` (nicht persistent) |
 | `srv/service.cds` | Service-Definition mit Aktionen (`uploadAndExtract`, `confirmItem`, `markReviewed`, `release`, `createPurchaseOrder`, `importEmail`) |
 | `srv/service.js` | Aktions-Logik, Rollenprüfung, `findRequest` (Draft-Fallback) |
 | `srv/mock-dox.js` | Mock der Dokumenten-Extraktion (5 Beispiel-Varianten) |

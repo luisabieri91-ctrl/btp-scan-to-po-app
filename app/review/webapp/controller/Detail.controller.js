@@ -27,8 +27,13 @@ sap.ui.define([
     onInit: function () {
       this.getOwnerComponent().getRouter().getRoute("detail")
         .attachPatternMatched(this._onPatternMatched, this);
-      // Anzeige-Modell fuer die Summenzeile der Positionen-Tabelle
-      this.getView().setModel(new JSONModel({ itemsTotalText: "" }), "detail");
+      // Anzeige-Modell fuer die Summenzeile der Positionen-Tabelle und
+      // die Original-Beleg-Karte (welcher der drei Zustaende gilt,
+      // entscheidet _loadDocInfo pro Antrag)
+      this.getView().setModel(new JSONModel({
+        itemsTotalText: "",
+        hasDoc: false, docUrl: "", isSample: false, noDoc: false
+      }), "detail");
       this.byId("itemsTable").attachUpdateFinished(this._updateItemsTotal, this);
     },
 
@@ -64,7 +69,47 @@ sap.ui.define([
         var oSeen = this.getView().getModel().bindContext("/markSeen(...)");
         oSeen.setParameter("requestID", oArgs.ID);
         oSeen.execute().catch(function () { /* Markierung ist Anzeige, kein Blocker */ });
+        this._loadDocInfo(oArgs.ID, sPath);
       }
+    },
+
+    // Original-Beleg-Karte: drei Zustaende –
+    // 1) Eigener Upload: Der Beleg liegt als SourceDocument vor -> Link
+    //    auf die Media-URL des Service (liefert die Original-Bytes).
+    // 2) Integriertes Beispiel (Dateiname beispielrechnung.pdf): Link
+    //    auf das hinterlegte Beispiel-PDF der App.
+    // 3) Sonst (Seed-Daten, E-Mail-Mock): ehrlicher Hinweis, dass kein
+    //    Beleg gespeichert ist.
+    // Beide Nachschlage-Requests laufen mit $$groupId "$direct"
+    // (eigene Einzel-Requests, kein $batch): Das erwartete 404 der
+    // SourceDocuments-Abfrage (kein Beleg vorhanden) kann so keine
+    // Batch-Requests der View mitreissen, und die Requests haengen
+    // nicht in einer deferred Gruppe (eine eigene $$groupId wuerde
+    // erst per submitBatch abgeschickt – requestObject liefe nie auf).
+    _loadDocInfo: function (sID, sPath) {
+      var oModel = this.getView().getModel();
+      var oDetail = this.getView().getModel("detail");
+      oDetail.setProperty("/hasDoc", false);
+      oDetail.setProperty("/isSample", false);
+      oDetail.setProperty("/noDoc", false);
+      oDetail.setProperty("/docUrl", "");
+      var mGroup = { $$groupId: "$direct" };
+      var pDoc = oModel.bindContext("/SourceDocuments(" + sID + ")", null, mGroup)
+        .requestObject().catch(function () { return null; });
+      var pReq = oModel.bindContext(sPath, null, mGroup)
+        .requestObject().catch(function () { return null; });
+      Promise.all([pDoc, pReq]).then(function (a) {
+        var oDoc = a[0], oReq = a[1];
+        if (oDoc && oDoc.requestID) {
+          oDetail.setProperty("/docUrl",
+            "/odata/v4/scan-to-po/SourceDocuments(" + sID + ")/content");
+          oDetail.setProperty("/hasDoc", true);
+        } else if (oReq && oReq.sourceFileName === "beispielrechnung.pdf") {
+          oDetail.setProperty("/isSample", true);
+        } else {
+          oDetail.setProperty("/noDoc", true);
+        }
+      });
     },
 
     // --- Formatter fuer die Ablauf-/Historie-Anzeige -----------------------

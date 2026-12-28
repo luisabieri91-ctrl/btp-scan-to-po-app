@@ -71,8 +71,19 @@
           <Text text="Angebot als PDF oder Foto"/>
           <Text text="Datei: {sourceFileName}" class="sapUiSmallMarginTop"/>
           <Text text="Seiten / Fotos: {pageCount}"/>
+          <!-- Gespeicherter Original-Beleg (eigener Upload): Media-URL
+               des Service; Sichtbarkeit/URL setzt der Controller nach
+               der Pruefung, ob ein SourceDocument existiert. -->
+          <Link text="Original-Beleg öffnen" href="{detail>/docUrl}" target="_blank"
+            class="sapUiSmallMarginTop" visible="{detail>/hasDoc}"/>
+          <!-- Integriertes Beispiel: hinterlegtes Beispiel-PDF der App
+               (nur fuer das Beispiel mit diesem Dateinamen). -->
           <Link text="Integriertes Beispiel-Angebot öffnen (PDF)" href="sample/beispielrechnung.pdf"
-            target="_blank" class="sapUiSmallMarginTop"/>
+            target="_blank" class="sapUiSmallMarginTop" visible="{detail>/isSample}"/>
+          <!-- Kein Beleg gespeichert (Seed-Daten / E-Mail-Mock): ehrlicher
+               Hinweis statt eines Links ins Leere. -->
+          <Text text="Für diesen Antrag ist kein Original-Beleg gespeichert (Demo-Daten bzw. E-Mail-Mock – nur die extrahierten Daten liegen vor)."
+            class="sapUiSmallMarginTop" visible="{detail>/noDoc}"/>
         </VBox>
         <VBox class="alpCard detailCard">
           <layoutData><FlexItemData growFactor="2" baseSize="26rem"/></layoutData>

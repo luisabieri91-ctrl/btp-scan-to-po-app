@@ -50,6 +50,24 @@ entity PurchaseRequests : cuid, managed {
 }
 
 /**
+ * Original-Beleg zum Antrag (Task D): Die beim Upload uebermittelten
+ * Bytes (eigenes PDF/Foto) werden 1:1 hier abgelegt und ueber die
+ * Media-URL des Service wieder ausgeliefert (Detailkarte "Original-
+ * Beleg"). Bewusst eigene Entitaet ausserhalb der Draft-Komposition:
+ * Der Beleg entsteht erst bei der Extraktion und gehoert zur AKTIVEN
+ * Instanz. Nur lokale Demo-Persistenz (SQLite) – produktiv gehoert
+ * der Beleg in einen Object Store / ein DMS, mit Malware-Scanning
+ * VOR der Ablage (siehe LOCAL_RUN.md, Produktiv-Architektur).
+ */
+entity SourceDocuments {
+  key requestID : UUID;              // ID der (aktiven) PurchaseRequest
+  fileName      : String(200);
+  mimeType      : String(100);       // aus den Magic Bytes bestimmt, nicht aus der Endung
+  fileSize      : Integer;           // Bytes
+  content       : LargeBinary @Core.MediaType: mimeType;
+}
+
+/**
  * Simuliertes Einkaufs-Postfach (E-Mail-Eingang). Nicht persistent:
  * die Zeilen kommen aus srv/mock-mail.js (Fixtures + Import-Status),
  * der Service beantwortet READ-Anfragen per eigenem Handler.

@@ -597,15 +597,57 @@ sap.ui.define([
     _onFilesSelected: function (files, sourceType) {
       if (!files || !files.length) { return; }
       var aFiles = Array.prototype.slice.call(files);
+      var oFile = aFiles[0];
+      var that = this;
       // Bei mehreren Fotos nur den ersten Namen anzeigen, Rest als "+n"
-      var sName = aFiles.length > 1 ? aFiles[0].name + " (+" + (aFiles.length - 1) + ")" : aFiles[0].name;
-      this._createAndExtract({
-        fileName: sName,
-        sourceType: sourceType,
-        pageCount: aFiles.length,
-        sample: false,
-        variant: "retail"
+      var sName = aFiles.length > 1 ? oFile.name + " (+" + (aFiles.length - 1) + ")" : oFile.name;
+      // Datei-Guard + Bytes der ERSTEN Datei lesen: Der Guard laeuft
+      // hier VOR jeder Antrag-Anlage (bei Ablehnung entsteht gar kein
+      // Antrag) und der Server prueft bei der Uebernahme erneut. Nur
+      // die erste Datei wird als Original-Beleg gespeichert (bei
+      // mehreren Fotos zaehlt das erste – dokumentierte Demo-Grenze).
+      oFile.arrayBuffer().then(function (buf) {
+        var sError = that._checkUploadBytes(buf);
+        if (sError) { MessageBox.error(sError); return; }
+        that._createAndExtract({
+          fileName: sName,
+          sourceType: sourceType,
+          pageCount: aFiles.length,
+          sample: false,
+          variant: "retail",
+          fileContent: that._toBase64(buf),
+          fileMimeType: oFile.type || ""
+        });
+      }).catch(function () {
+        MessageBox.error("Die Datei konnte nicht gelesen werden.");
       });
+    },
+
+    // Clientseitiger Datei-Guard (Spiegel der Server-Pruefung in
+    // srv/service.js): Whitelist PDF/JPG/PNG ueber die Magic Bytes –
+    // eine umbenannte Textdatei wird erkannt – plus 10-MB-Limit.
+    // Typ-/Groessen-Sanity-Guard, KEIN Virenscan.
+    _checkUploadBytes: function (buf) {
+      if (buf.byteLength > 10 * 1024 * 1024) {
+        return "Datei zu gross: Maximal 10 MB sind erlaubt.";
+      }
+      var a = new Uint8Array(buf.slice(0, 5));
+      var bPdf = a[0] === 0x25 && a[1] === 0x50 && a[2] === 0x44 && a[3] === 0x46 && a[4] === 0x2D; // %PDF-
+      var bJpg = a[0] === 0xFF && a[1] === 0xD8 && a[2] === 0xFF;
+      var bPng = a[0] === 0x89 && a[1] === 0x50 && a[2] === 0x4E && a[3] === 0x47;
+      if (!bPdf && !bJpg && !bPng) {
+        return "Dateityp nicht erlaubt: Es werden nur PDF, JPG und PNG akzeptiert. Geprüft wird die Datei-Signatur (Magic Bytes), nicht nur die Endung.";
+      }
+      return null;
+    },
+
+    _toBase64: function (buf) {
+      var aBytes = new Uint8Array(buf);
+      var sBin = "";
+      for (var i = 0; i < aBytes.length; i += 0x8000) {
+        sBin += String.fromCharCode.apply(null, aBytes.subarray(i, i + 0x8000));
+      }
+      return btoa(sBin);
     },
 
     _createAndExtract: function (oInfo) {
@@ -626,6 +668,12 @@ sap.ui.define([
         oAction.setParameter("pageCount", oInfo.pageCount);
         oAction.setParameter("userId", that._userId());
         oAction.setParameter("variant", oInfo.variant || "retail");
+        // Original-Beleg (nur echte Uploads): Bytes gehen an den Server,
+        // der sie nach dem Datei-Guard als SourceDocument ablegt.
+        if (oInfo.fileContent) {
+          oAction.setParameter("fileContent", oInfo.fileContent);
+          oAction.setParameter("fileMimeType", oInfo.fileMimeType || "");
+        }
         return oAction.execute();
       }).then(function () {
         MessageToast.show(oInfo.sample
