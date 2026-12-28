@@ -165,8 +165,9 @@ module.exports = cds.service.impl(async function () {
   // Nur Rolle Pruefer; Erfasser != Pruefer (Vier-Augen). Blockiert, solange
   // Positionen mit Confidence < 0.80 nicht einzeln bestaetigt sind oder die
   // Summen (Positionen vs. Kopf) nicht uebereinstimmen.
-  this.on('markReviewed', async (req) => {
-    const { requestID, userId } = req.data;
+  // Die Logik liegt in doMarkReviewed, damit die ungebundene Aktion und der
+  // gebundene Fiori-Elements-Wrapper exakt denselben Code ausfuehren.
+  const doMarkReviewed = async (req, requestID, userId) => {
     const user = requireRole(req, userId, 'Pruefer', 'Als geprüft markieren');
     const { request, header, items: itemsEntity } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
@@ -201,11 +202,16 @@ module.exports = cds.service.impl(async function () {
       status: 'Geprueft', reviewedBy: user.id, reviewedAt: new Date().toISOString(),
     });
     return 'Geprueft';
-  });
+  };
+
+  this.on('markReviewed', async (req) => doMarkReviewed(req, req.data.requestID, req.data.userId));
+
+  // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
+  this.on('markReviewedBound', 'PurchaseRequests', async (req) =>
+    doMarkReviewed(req, req.params[0].ID, req.data.userId));
 
   // Nur Rolle Freigeber; Pruefer != Freigeber (Vier-Augen).
-  this.on('release', async (req) => {
-    const { requestID, userId } = req.data;
+  const doRelease = async (req, requestID, userId) => {
     const user = requireRole(req, userId, 'Freigeber', 'Freigeben');
     const { request, header } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
@@ -218,7 +224,13 @@ module.exports = cds.service.impl(async function () {
       confirmedBy: user.id,
     });
     return 'Freigegeben';
-  });
+  };
+
+  this.on('release', async (req) => doRelease(req, req.data.requestID, req.data.userId));
+
+  // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
+  this.on('releaseBound', 'PurchaseRequests', async (req) =>
+    doRelease(req, req.params[0].ID, req.data.userId));
 
   // --- F9/F10/F11: PO anlegen per BAPI_PO_CREATE1 (Mock, idempotent) --------
   // Einzige Vorbedingung: Status "Freigegeben". Die Freigabe ist das
@@ -226,8 +238,7 @@ module.exports = cds.service.impl(async function () {
   // anlegen (keine Rollenprüfung mehr) – aufgezeichnet wird poCreatedBy.
   // Antwort enthaelt die komplette BAPI-RETURN-Tabelle (auch im Fehlerfall,
   // Status bleibt dann "Freigegeben").
-  this.on('createPurchaseOrder', async (req) => {
-    const { requestID, userId } = req.data;
+  const doCreatePurchaseOrder = async (req, requestID, userId) => {
     const user = resolveUser(userId);
     if (!user) {
       req.reject(403, `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`);
@@ -264,7 +275,13 @@ module.exports = cds.service.impl(async function () {
       poNumber: result.poNumber, status: 'BestellungAngelegt',
       message: result.returnTable[0].MESSAGE, bapiReturn: result.returnTable,
     };
-  });
+  };
+
+  this.on('createPurchaseOrder', async (req) => doCreatePurchaseOrder(req, req.data.requestID, req.data.userId));
+
+  // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
+  this.on('createPurchaseOrderBound', 'PurchaseRequests', async (req) =>
+    doCreatePurchaseOrder(req, req.params[0].ID, req.data.userId));
 
   // --- NEU-Markierung loeschen (Detailansicht wurde geoeffnet) -------------
   // Keine Rollenpruefung: reine Lesebestaetigung. Idempotent.

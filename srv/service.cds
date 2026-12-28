@@ -3,9 +3,55 @@ using { scan2po } from '../db/schema';
 service ScanToPoService {
 
   @odata.draft.enabled
-  entity PurchaseRequests as projection on scan2po.PurchaseRequests;
+  @cds.redirection.target
+  entity PurchaseRequests as projection on scan2po.PurchaseRequests {
+    *,
+    // Berechnete Felder nur fuer die Fiori-Elements-UI (additiv, nicht
+    // persistiert): Criticality fuer die Status-Anzeige (0 = neutral,
+    // 5 = Information, 3 = Erfolg/positiv, 1 = negativ) und ein
+    // Anzeigetext fuer den Status (Enum-Wert 'Geprueft' -> 'Geprüft').
+    case status
+      when 'Entwurf'            then 0
+      when 'Geprueft'           then 5
+      when 'Freigegeben'        then 3
+      when 'BestellungAngelegt' then 3
+      when 'Fehler'             then 1
+      else 0
+    end as statusCriticality : Integer,
+    case status
+      when 'Entwurf'            then 'Entwurf'
+      when 'Geprueft'           then 'Geprüft'
+      when 'Freigegeben'        then 'Freigegeben'
+      when 'BestellungAngelegt' then 'Bestellung angelegt'
+      when 'Fehler'             then 'Fehler'
+      else status
+    end as statusText : String(30)
+  } actions {
+    // Gebundene Wrapper fuer Fiori Elements: @UI.DataFieldForAction braucht
+    // gebundene Aktionen. Die Wrapper delegieren 1:1 an dieselbe Logik wie
+    // die ungebundenen Aktionen weiter unten (inkl. Funktionstrennung und
+    // BAPI-RETURN-Ergebnis). Der handelnde Demo-Benutzer kommt – wie im
+    // Freestyle-UI – als Parameter userId (USER01..USER04); Fiori Elements
+    // zeigt dafuer automatisch einen Parameter-Dialog.
+    action markReviewedBound(userId : String) returns String;
+    action releaseBound(userId : String) returns String;
+    action createPurchaseOrderBound(userId : String) returns PoCreateResult;
+  };
 
   entity PurchaseRequestItems as projection on scan2po.PurchaseRequestItems;
+
+  /** Werteliste der vorhandenen Lieferanten (Suchhilfe im FE-Filter). */
+  @readonly
+  entity Suppliers as select from scan2po.PurchaseRequests {
+    key supplierName
+  } group by supplierName;
+
+  /** Werteliste der vorhandenen Filialen/Werke (Suchhilfe im FE-Filter). */
+  @readonly
+  entity Plants as select from scan2po.PurchaseRequests {
+    key plant,
+        storeName
+  } group by plant, storeName;
 
   /** Simuliertes Einkaufs-Postfach, nur lesbar (Daten aus srv/mock-mail.js). */
   @readonly

@@ -1,0 +1,46 @@
+# Fiori-Elements-App (List Report + Object Page)
+
+Generierte Fiori-Elements-Oberfläche zum Scan-to-PO-Service — dieselben
+Daten und dieselbe Geschäftslogik wie die Freestyle-App in
+`app/review/`, aber vollständig annotierungsgetrieben: Die App enthält
+keinen eigenen View- oder Controller-Code, nur `webapp/manifest.json`,
+`webapp/Component.js`, `webapp/index.html` und die Annotationen in
+`annotations.cds`.
+
+## Lokal öffnen
+
+Im Projektroot:
+
+```bash
+npx cds deploy --to sqlite:db.sqlite
+npm start
+```
+
+Dann: **http://localhost:4004/fiori-elements/webapp/index.html**
+
+## Was die App zeigt
+
+- **List Report** über `ScanToPoService.PurchaseRequests`: Lieferant,
+  Angebotsnummer, Filiale, Betrag (Währung), Status mit Kritikalität,
+  Quelle, PO-Nummer; Filter und Suchhilfen (Lieferant, Filiale);
+  Donut-Chart „Betrag nach Status" (echte `$apply`-Aggregation).
+- **Object Page** mit Kopf-Feldgruppe und Positionen-Tabelle.
+- **Aktionen** „Als geprüft markieren", „Freigeben", „Bestellung
+  anlegen" — als gebundene Aktionen (`markReviewedBound`,
+  `releaseBound`, `createPurchaseOrderBound`) auf der Entität; sie
+  delegieren auf dieselbe Service-Logik wie die ungebundenen Aktionen
+  der Freestyle-App, inklusive Rollenprüfung und Funktionstrennung.
+
+## Benutzerkontext
+
+Ohne echten Login übergibt Fiori Elements den Demo-Benutzer als
+Aktionsparameter `userId` (Eingabedialog beim Auslösen der Aktion):
+`USER01` Erfasser, `USER02` Prüfer, `USER03` Freigeber, `USER04`
+Einkäufer. Die Vier-Augen-Regeln werden serverseitig durchgesetzt —
+z. B. wird „Als geprüft markieren" mit `USER01` (Erfasser des Antrags)
+abgelehnt.
+
+## Nicht enthalten (nur Freestyle-App)
+
+Demo-Benutzer-Umschalter, Beispiel-/Upload-Dialog und das
+Mock-E-Mail-Postfach. Details: siehe `LOCAL_RUN.md`, Abschnitt 9.

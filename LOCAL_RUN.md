@@ -391,7 +391,75 @@ Ablauflogik bleibt gleich, die Mocks werden durch echte Services ersetzt:
 | `srv/mock-mail.js` | Mock-Postfach (3 Fixture-Mails, Import-Status) |
 | `app/review/webapp/` | SAPUI5-App (Listen-, Detail- und Postfach-View) |
 | `app/review/webapp/sample/beispielrechnung.pdf` | Beispiel-Angebot A als PDF |
+| `app/fiori-elements/` | Fiori-Elements-App (List Report + Object Page, rein annotierungsgetrieben) |
 | `examples/po-payload-example.json` | Beispiel einer PO-Payload |
 
 Alle Daten sind fiktive Beispieldaten („(Beispiel)"), keine echten
 Firmen- oder Personendaten.
+
+---
+
+## 9. Fiori-Elements-Version
+
+Zusätzlich zur handgebauten Freestyle-App gibt es eine **generierte
+Fiori-Elements-App** auf demselben Backend — List Report + Object Page,
+vollständig aus den Annotationen in `app/fiori-elements/annotations.cds`
+gerendert (kein eigener View-/Controller-Code).
+
+### Öffnen (lokal)
+
+Nach `npx cds deploy --to sqlite:db.sqlite` und `npm start`:
+
+**http://localhost:4004/fiori-elements/webapp/index.html**
+
+(Freestyle-App unverändert: http://localhost:4004/review/webapp/index.html)
+
+Hinweis zum Modell: `cds serve` lädt nur `*.cds`, die direkt in `db/`,
+`srv/` oder `app/` liegen. Damit die Annotationen der FE-App ins
+servierte Modell (und ins `$metadata`) gelangen, zieht `srv/index.cds`
+sie per `using` hinzu.
+
+### Enthalten
+
+- **List Report** mit den Spalten Lieferant, Angebotsnummer, Filiale,
+  Betrag (mit Währung), Status (mit Kritikalität: Entwurf neutral,
+  Geprüft Information, Freigegeben/„Bestellung angelegt" Erfolg),
+  Quelle und PO-Nummer; Filter für Lieferant, Status, Filiale und
+  Quelle; Suchhilfen für Lieferant und Filiale (aus den
+  Distinct-Werten des Services, Entitäten `Suppliers` / `Plants`).
+- **Analytical-Donut** wie in der Freestyle-ALP: `@UI.Chart` (Donut,
+  Maß = Summe Betrag, Dimension = Status) plus PresentationVariant —
+  die Aggregation läuft echt über OData `$apply` (verifiziert).
+- **Object Page** mit Kopf-Feldgruppe (Betrag, Filiale, Quelle,
+  Angebotsdatum, PO-Nummer, Status) und Positionen als Tabelle.
+- **Die drei Workflow-Aktionen** als Buttons in Liste und Object Page:
+  „Als geprüft markieren", „Freigeben", „Bestellung anlegen".
+
+### Aktionen und Benutzerkontext
+
+Fiori Elements braucht **gebundene** Aktionen; der Service stellt dafür
+die Wrapper `markReviewedBound`, `releaseBound` und
+`createPurchaseOrderBound` auf der Entität bereit. Sie rufen exakt
+dieselbe Logik wie die ungebundenen Aktionen der Freestyle-App
+(eine gemeinsame Implementierung pro Schritt in `srv/service.js`) —
+Rollenprüfung und **Funktionstrennung greifen unverändert**.
+
+Da es in dieser Demo keinen echten Login gibt, wird der handelnde
+Demo-Benutzer als **Aktionsparameter `userId`** übergeben: Fiori
+Elements zeigt dafür beim Auslösen der Aktion automatisch einen
+Eingabedialog. Gültige Werte: `USER01` (Anna, Erfasser), `USER02`
+(Peter, Prüfer), `USER03` (Laura, Freigeber), `USER04` (Karl,
+Einkäufer). Beispiel: Antrag als `USER01` „als geprüft markieren" wird
+vom Server mit der Funktionstrennungs-Meldung abgelehnt; mit `USER02`
+(nach dem Bestätigen unsicherer Positionen) funktioniert es.
+
+### Bewusst weggelassen (nur in der Freestyle-App)
+
+- Demo-Benutzer-Umschalter in der Kopfzeile
+- Beispiel-Auswahl (A–E) und Upload-Dialog
+- Mock-E-Mail-Postfach
+
+Der Upload-/Import-Einstieg bleibt der Freestyle-App vorbehalten; die
+FE-App zeigt alle Anträge (inkl. der dort erstellten, mit
+NEU-Markierung in der Freestyle-Liste) und führt den Prüf- und
+Freigabe-Workflow aus.
