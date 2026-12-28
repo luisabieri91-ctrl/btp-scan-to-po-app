@@ -119,7 +119,7 @@ sein, sonst bleiben die betroffenen Spalten leer.)
 | Filter „Lieferant" | Input mit Suchhilfe (SAP-artig): Tippen zeigt Vorschläge aus den Lieferanten der Daten, das Suchhilfe-Icon öffnet einen Dialog mit Suchfeld und allen Werten. Exakter Treffer filtert per EQ auf `supplierName`, Freitext per Contains; leeres Feld = kein Filter |
 | Filter „Status" | Durchsuchbare ComboBox (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler) |
 | Filter „Filiale" | Input mit Suchhilfe wie „Lieferant": Vorschläge und Dialog zeigen Filialname + Werksnummer; die Auswahl filtert per EQ auf `plant`, Freitext per Contains auf dem Filialnamen; wird vom Visual Filter (Säulen-Chart) mitgeführt |
-| Filter „Quelle" | Durchsuchbare ComboBox: Alle / PDF / Foto / E-Mail / Beispiel. „Beispiel" = integrierte Beispiel-Angebote (`sourceFileName` beginnt mit `beispiel`); „PDF" = echte Uploads ohne die Beispiele |
+| Filter „Quelle" | Durchsuchbare ComboBox: Alle / PDF / Foto / E-Mail / Manuell / Beispiel. „Beispiel" = integrierte Beispiel-Angebote (`sourceFileName` beginnt mit `beispiel`); „PDF" = echte Uploads ohne die Beispiele |
 | Suche | Textfeld, wirkt live als Contains-Filter auf Angebotsnummer **oder** Lieferant |
 | Sortieren | Dropdown: „Erstellt am" (neueste zuerst) / „Betrag" (höchster zuerst) / „Status" |
 
@@ -599,6 +599,24 @@ sie per `using` hinzu.
   Angebotsdatum, PO-Nummer, Status) und Positionen als Tabelle.
 - **Die drei Workflow-Aktionen** als Buttons in Liste und Object Page:
   „Als geprüft markieren", „Freigeben", „Bestellung anlegen".
+
+### Default-Werte bei der manuellen Anlage (FE „New Object")
+
+Die Anlage-Seite der FE-App startet mit fast leeren Feldern. Damit
+ein Antrag per „Create" ohne Tippen angelegt werden kann, füllt der
+Server **leere** Felder beim Anlegen (Events `NEW`/`CREATE`, zur
+Sicherheit nochmals bei der Aktivierung `SAVE` in `srv/service.js`).
+Benutzereingaben gewinnen immer; es wird keine Prüfung abgeschwächt:
+
+| Feld | Default bei leerem Feld |
+|---|---|
+| Angebotsnummer | Nächste freie Nummer `ANG-<Jahr>-<NNNN>` (Maximum über aktive Anträge **und** Drafts + 1, z. B. `ANG-2026-1312`) |
+| Angebotsdatum | Heute |
+| Filiale (Werk) | `1000`; der Filialname (`storeName`) wird aus dem Werk ergänzt |
+| Quelle | `Manuell` (neuer Enum-Wert neben PDF / Photo / Email; die Freestyle-Liste zeigt ihn als „Manuell" und bietet ihn im Quelle-Filter an) |
+| Status | `Entwurf` |
+| Währung | `CHF` |
+| Lieferant | Bleibt leer – die Anlage gelingt auch ohne (kein Pflichtfeld, Liste und Detail kommen damit zurecht) |
 
 ### Aktionen und Benutzerkontext
 

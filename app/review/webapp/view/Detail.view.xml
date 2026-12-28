@@ -50,7 +50,7 @@
           </VBox>
           <VBox>
             <Text text="Quelle" class="detailFactLabel"/>
-            <Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : (${sourceType} === 'Email' ? 'E-Mail-Eingang' : 'PDF-Upload')}" class="detailFactValue"/>
+            <Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : (${sourceType} === 'Email' ? 'E-Mail-Eingang' : (${sourceType} === 'Manuell' ? 'Manuelle Erfassung' : 'PDF-Upload'))}" class="detailFactValue"/>
           </VBox>
           <VBox>
             <Text text="Angebotsdatum" class="detailFactLabel"/>

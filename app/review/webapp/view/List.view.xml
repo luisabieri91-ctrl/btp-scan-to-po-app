@@ -74,6 +74,7 @@
           <core:Item key="PDF" text="PDF"/>
           <core:Item key="Photo" text="Foto"/>
           <core:Item key="Email" text="E-Mail"/>
+          <core:Item key="Manuell" text="Manuell"/>
           <core:Item key="Beispiel" text="Beispiel"/>
         </ComboBox>
         <Label text="Suche"/>
@@ -184,7 +185,7 @@
                 text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
                 icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"
                 state="{= ${status} === 'Geprueft' ? 'Information' : ${status} === 'Freigegeben' ? 'Success' : ${status} === 'BestellungAngelegt' ? 'Success' : ${status} === 'Fehler' ? 'Error' : 'None'}"/>
-              <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : (${sourceType} === 'Email' ? 'E-Mail' : 'PDF')}"/>
+              <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : (${sourceType} === 'Email' ? 'E-Mail' : (${sourceType} === 'Manuell' ? 'Manuell' : 'PDF'))}"/>
               <Text text="{poNumber}"/>
             </cells>
           </ColumnListItem>

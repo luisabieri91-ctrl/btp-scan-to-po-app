@@ -55,7 +55,7 @@ entity PurchaseRequests : cuid, managed {
                                           // Foto, E-Mail-Import) gesetzt und beim
                                           // Oeffnen der Detailansicht geloescht
   sourceFileName : String(200);           // Original-PDF bzw. erstes Foto (Anhang spaeter als Media)
-  sourceType     : String(10) enum { PDF; Photo; Email }; // Eingangskanal (F1 / F1a / E-Mail)
+  sourceType     : String(10) enum { PDF; Photo; Email; Manuell }; // Eingangskanal (F1 / F1a / E-Mail / manuell in der FE-App erfasst)
   pageCount      : Integer;               // PDF-Seiten bzw. Anzahl Fotos vor dem Merge (F1b/F2a)
   extractionRaw  : LargeString;           // DOX-JSON im Original (Audit)
   items          : Composition of many PurchaseRequestItems

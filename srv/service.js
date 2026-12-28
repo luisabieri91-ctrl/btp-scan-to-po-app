@@ -62,6 +62,63 @@ module.exports = cds.service.impl(async function () {
     return { request: null, header: PurchaseRequests, items: PurchaseRequestItems, draftUUID: null };
   };
 
+  // --- Default-Werte fuer neu angelegte Antraege (v. a. FE "New Object") -----
+  // Die Fiori-Elements-Anlage startet mit fast leeren Feldern; ohne Defaults
+  // landet der Antrag ohne Nummer/Datum/Quelle in der Liste. Darum fuellt der
+  // Server leere Felder beim Anlegen (NEW = Draft-Anlage, CREATE = direkte
+  // Anlage) und sicherheitshalber noch einmal bei der Aktivierung (SAVE).
+  // Es werden NUR leere Felder gefuellt – Benutzereingaben und die Werte der
+  // Extraktions-Pipeline (Upload/Foto/E-Mail) gewinnen immer, weil sie nach
+  // der Anlage per UPDATE ueberschrieben werden bzw. schon im Payload stehen.
+  const STORE_BY_PLANT = {
+    '1000': 'Filiale Zürich HB (Beispiel)',
+    '2000': 'Filiale Winterthur (Beispiel)',
+    '3000': 'Filiale Bern Welle (Beispiel)',
+    '4000': 'Filiale Luzern (Beispiel)'
+  };
+
+  // Naechste freie Angebotsnummer im Format ANG-<Jahr>-<NNNN>: Maximum der
+  // laufenden Nummern des Jahres ueber aktive Antraege UND Drafts + 1.
+  const nextQuoteNumber = async () => {
+    const year = new Date().getFullYear();
+    const prefix = `ANG-${year}-`;
+    let max = 0;
+    for (const src of [PurchaseRequests, PurchaseRequests.drafts]) {
+      const rows = await SELECT.from(src).columns('quoteNumber')
+        .where({ quoteNumber: { like: prefix + '%' } });
+      for (const r of rows) {
+        const n = parseInt(String(r.quoteNumber).slice(prefix.length), 10);
+        if (!isNaN(n) && n > max) max = n;
+      }
+    }
+    return prefix + String(max + 1).padStart(4, '0');
+  };
+
+  const applyCreateDefaults = async (data) => {
+    if (!data) return;
+    if (!data.plant) data.plant = '1000';
+    if (!data.storeName && STORE_BY_PLANT[data.plant]) {
+      data.storeName = STORE_BY_PLANT[data.plant];
+    }
+    if (!data.quoteDate) data.quoteDate = new Date().toISOString().slice(0, 10);
+    if (!data.sourceType) data.sourceType = 'Manuell';
+    if (!data.status) data.status = 'Entwurf';
+    if (!data.currency) data.currency = 'CHF';
+    if (!data.quoteNumber) data.quoteNumber = await nextQuoteNumber();
+  };
+
+  // Hinweis aus der Verifikation: Die Events feuern bei der Draft-Anlage
+  // auf der DRAFT-Entitaet (PurchaseRequests.drafts), bei direkten Anlagen
+  // und der Aktivierung auf der aktiven Entitaet – darum wird der Handler
+  // fuer beide Ziele registriert. Er ist idempotent (fuellt nur Leeres),
+  // Mehrfachaufrufe (NEW + CREATE bei der Draft-Anlage) sind harmlos.
+  this.before(['NEW', 'CREATE', 'SAVE'], 'PurchaseRequests', async (req) => {
+    await applyCreateDefaults(req.data);
+  });
+  this.before(['NEW', 'CREATE', 'SAVE'], PurchaseRequests.drafts, async (req) => {
+    await applyCreateDefaults(req.data);
+  });
+
   // --- Gemeinsame Extraktions-Pipeline aller drei Eingangskanaele ----------
   // PDF-Upload, Foto (clientseitig aufgenommen, hier zu PDF gemerged, F1c)
   // und E-Mail-Import schreiben ueber dieselbe Funktion in Kopf + Positionen.
