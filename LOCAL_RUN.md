@@ -104,7 +104,8 @@ Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
 
 Die Startseite ist als Analytical List Page aufgebaut (helles Horizon,
 Freestyle-UI5): oben die Filterleiste, darunter der Visual Filter
-(Donut), dann die Tabelle mit den Workflow-Aktionen. Der Donut wird aus
+(Balken-Chart), dann die Tabelle mit den Workflow-Aktionen. Das Chart
+wird aus
 **allen** Anträgen berechnet (eigene ungefilterte Bindung); die
 Filterleiste wirkt nur auf die Tabelle. (Technischer Hinweis: Die Views
 nutzen Expression Bindings, z. B. für die Status-Anzeige — dafür muss im
@@ -113,8 +114,8 @@ sein, sonst bleiben die betroffenen Spalten leer.)
 
 | Element | Verhalten / Wirkung |
 |---|---|
-| Visual Filter (Donut) | Betrag (CHF) nach Status als echtes UI5-Control (`sap.suite.ui.microchart.InteractiveDonutChart`); die Control-Legende zeigt pro Segment Status, % · CHF · Anzahl Belege. Klick auf ein Segment setzt den Status-Filter der Tabelle (erneuter Klick auf das aktive Segment hebt ihn auf; der Visual Filter ist ein Einzel-Status-Filter); „Alle anzeigen" setzt den Status-Filter zurück |
-| Status-Anzeige | Der Status wird in der Liste (Spalte „Status") und im Detail-Kopf als `ObjectStatus` mit Icon und semantischer Farbe angezeigt: `Entwurf` = Dokument/grau, `Geprüft` = Checkliste/blau (Information), `Freigegeben` = Haken/grün (Success), `Bestellung angelegt` = Auftrag/grün (Success), `Fehler` = Error/rot. Die Filter- und Donut-Logik arbeitet weiterhin mit den Status-Schlüsseln (`Entwurf`, `Geprueft`, …) |
+| Visual Filter (Balken) | Betrag (CHF) nach Status als echtes UI5-Control (`sap.suite.ui.microchart.InteractiveBarChart`); pro Status ein Balken (Länge ∝ Betrag, skaliert auf den grössten Status) mit vollständig lesbarem Wert im Balken („CHF 3'735 · 35%"). Klick auf einen Balken setzt den Status-Filter der Tabelle (erneuter Klick auf den aktiven Balken hebt ihn auf; der Visual Filter ist ein Einzel-Status-Filter); „Alle anzeigen" setzt den Status-Filter zurück. (Bis Fix-Runde 3 war das ein Donut-Chart, dessen Legende die Beträge am Kartenrand abschnitt.) |
+| Status-Anzeige | Der Status wird in der Liste (Spalte „Status") und im Detail-Kopf als `ObjectStatus` mit Icon und semantischer Farbe angezeigt: `Entwurf` = Dokument/grau, `Geprüft` = Checkliste/blau (Information), `Freigegeben` = Haken/grün (Success), `Bestellung angelegt` = Auftrag/grün (Success), `Fehler` = Error/rot. Die Filter- und Chart-Logik arbeitet weiterhin mit den Status-Schlüsseln (`Entwurf`, `Geprueft`, …) |
 | Filter „Lieferant" | Input mit Suchhilfe (SAP-artig): Tippen zeigt Vorschläge aus den Lieferanten der Daten, das Suchhilfe-Icon öffnet einen Dialog mit Suchfeld und allen Werten. Exakter Treffer filtert per EQ auf `supplierName`, Freitext per Contains; leeres Feld = kein Filter |
 | Filter „Status" | Durchsuchbare ComboBox (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler); wird vom Visual Filter mitgeführt |
 | Filter „Filiale" | Input mit Suchhilfe wie „Lieferant": Vorschläge und Dialog zeigen Filialname + Werksnummer; die Auswahl filtert per EQ auf `plant`, Freitext per Contains auf dem Filialnamen |
@@ -280,6 +281,25 @@ im Chromium) verifiziert, nicht nur per HTTP-Check:
   Der Guard ist eine Typ-/Grössen-Sanity-Prüfung, **kein Virenscan** —
   produktiv gehört der SAP Malware Scanning Service vor die Ablage
   (siehe §7).
+
+### Fix-Runde 3 (Freestyle-UI): Balken-Chart statt Donut
+
+Der Visual Filter nutzt jetzt `sap.suite.ui.microchart.InteractiveBarChart`
+(statt `InteractiveDonutChart`): Bei nur vier Status sind die Beträge
+wichtiger als Anteile, Balkenlängen vergleichen sich besser, und der
+Wert steht **vollständig** im Balken („CHF 3'735 · 35%") — die
+Donut-Legende hatte die Beträge am Kartenrand auf ein „C" gekürzt.
+Verhalten unverändert: Klick auf einen Balken filtert die Tabelle auf
+diesen Status, erneuter Klick bzw. „Alle anzeigen" setzt den Filter
+zurück; die semantische Statusfarbe bleibt (Farbmarker am Label).
+Achtung API-Unterschied: Der `selectionChanged`-Event des BarChart
+liefert `selectedBars` (Array) statt Segment + selected-Flag; die
+Einzel-Auswahl wird im Handler erzwungen. Label-Spalte auf 20 %
+verengt, damit die Balken die Kartenbreite nutzen. Per Headless-Render
+verifiziert (Seed-Basis: Entwurf CHF 1'742 · 17%, Geprüft
+CHF 1'121 · 11%, Freigegeben CHF 3'735 · 35%, Bestellung angelegt
+CHF 3'929 · 37%, Total CHF 10'527; Klick auf „Freigegeben" → 2 Zeilen,
+erneuter Klick → wieder 9).
 
 ---
 
@@ -517,7 +537,7 @@ sie per `using` hinzu.
   UI5-CDN (ui5.sap.com) liefert sie für 1.120.0 nicht aus
   (`sap/chart/library-preload.json` → 404, ModuleError in
   `sap/fe/macros` loadChart, App blieb weiss). Die FE-App ist daher
-  ein reiner List Report + Object Page; der Donut bleibt der
+  ein reiner List Report + Object Page; das Balken-Chart bleibt der
   Freestyle-App vorbehalten (dort `sap.suite.ui.microchart`, vom CDN
   verfügbar). Die serverseitige `$apply`-Aggregation funktioniert
   weiterhin (per Query verifiziert) – es fehlt nur die Chart-Lib.

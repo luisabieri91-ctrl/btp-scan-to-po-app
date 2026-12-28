@@ -5,7 +5,7 @@
        1. Filterleiste: Lieferant und Filiale als Input mit Suchhilfe
           (Value Help + Vorschlagsliste, SAP-artig), Status und Quelle
           als durchsuchbare ComboBox, dazu Suche und Sortierung.
-       2. Visual Filter (InteractiveDonutChart: Betrag nach Status).
+       2. Visual Filter (InteractiveBarChart: Betrag nach Status).
        3. Tabelle mit Workflow-Aktionen auf der Auswahl (Als geprüft
           markieren / Freigeben / Bestellung anlegen – gleiche Labels und
           Button-Typen wie in der Detail-View).
@@ -88,8 +88,12 @@
         </Select>
       </OverflowToolbar>
 
-      <!-- 2. Visual Filter: InteractiveDonutChart (Betrag nach Status),
-           Segment-Auswahl filtert die Tabelle -->
+      <!-- 2. Visual Filter: InteractiveBarChart (Betrag nach Status),
+           Balken-Auswahl filtert die Tabelle. Balken statt Donut:
+           Beträge vergleichen sich als Längen besser, und der Wert
+           steht vollständig neben dem Balken ("CHF 3'735 · 35%") –
+           die Donut-Legende hatte die Beträge am Kartenrand
+           abgeschnitten. -->
       <VBox class="alpCard alpVfCard">
         <HBox alignItems="Center" justifyContent="SpaceBetween" class="alpCardHead">
           <Title text="Visual Filter – Betrag nach Status" level="H3"/>
@@ -97,11 +101,11 @@
             press=".onResetStatusFilter"
             tooltip="Status-Filter des Visual Filters zuruecksetzen"/>
         </HBox>
-        <HBox alignItems="Center" justifyContent="Center" wrap="Wrap" class="alpVfBody">
-          <micro:InteractiveDonutChart id="statusDonut" displayedSegments="5"
-            selectionChanged=".onDonutSelectionChanged" class="alpDonutChart"/>
-          <Text id="donutEmpty" text="Keine Daten vorhanden" visible="false" class="alpDonutEmpty"/>
-        </HBox>
+        <VBox class="alpVfBody">
+          <micro:InteractiveBarChart id="statusBars" displayedBars="5" labelWidth="20%"
+            selectionChanged=".onBarSelectionChanged" class="alpBarChart"/>
+          <Text id="statusEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
+        </VBox>
       </VBox>
 
       <!-- 3. Tabelle -->

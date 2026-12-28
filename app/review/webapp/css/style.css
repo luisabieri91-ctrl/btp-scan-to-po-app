@@ -30,11 +30,10 @@
 .alpVfBody {
   min-height: 8.5rem;
 }
-.alpDonutChart {
-  width: 27rem;
-  max-width: 100%;
+.alpBarChart {
+  width: 100%;
 }
-.alpDonutEmpty {
+.alpVfEmpty {
   color: #5b738b;
   font-size: 0.875rem;
 }

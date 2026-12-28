@@ -8,8 +8,8 @@ sap.ui.define([
   "sap/ui/model/Sorter",
   "sap/m/SelectDialog",
   "sap/m/StandardListItem",
-  "sap/suite/ui/microchart/InteractiveDonutChartSegment"
-], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, SelectDialog, StandardListItem, InteractiveDonutChartSegment) {
+  "sap/suite/ui/microchart/InteractiveBarChartBar"
+], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, SelectDialog, StandardListItem, InteractiveBarChartBar) {
   "use strict";
   // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integriertes
   // Beispiel-Angebot) erzeugen je einen neuen Antrag und rufen danach
@@ -19,7 +19,7 @@ sap.ui.define([
   // Bei jeder Action wird die ID des aktiven Demo-Benutzers (Session-Modell)
   // als userId mitgegeben – der Server prueft die Rolle (Funktionstrennung).
   // Die Seite ist als Analytical List Page gestaltet: der Visual Filter
-  // (InteractiveDonutChart) wird aus ALLEN Antraegen berechnet (eigene,
+  // (InteractiveBarChart) wird aus ALLEN Antraegen berechnet (eigene,
   // ungefilterte List-Bindung), die Filterleiste wirkt nur auf die
   // Tabelle. Lieferant/Filiale sind Inputs mit Suchhilfe (Value Help)
   // und Vorschlagsliste; die Vorschlagsdaten stehen im "vh"-Modell.
@@ -28,9 +28,8 @@ sap.ui.define([
     Entwurf: "Entwurf", Geprueft: "Geprüft", Freigegeben: "Freigegeben",
     BestellungAngelegt: "Bestellung angelegt", Fehler: "Fehler"
   };
-  // Semantische Farbe (sap.m.ValueColor) der Donut-Segmente: die Segmente
-  // selbst zeichnet das Chart-Control in der qualitativen Chart-Palette,
-  // die ValueColor erscheint als Farbmarker in der Legende des Controls.
+  // Semantische Farbe (sap.m.ValueColor) der Balken: Das BarChart
+  // faerbt den Balken selbst in dieser Farbe.
   var STATUS_VALUE_COLOR = {
     Entwurf: "Neutral", Geprueft: "Good", Freigegeben: "Good",
     BestellungAngelegt: "Neutral", Fehler: "Error"
@@ -46,7 +45,7 @@ sap.ui.define([
       this.getView().setModel(new JSONModel({ suppliers: [], plants: [] }), "vh");
       this._aSuppliers = [];
       this._aPlants = [];
-      // Donut aktualisieren, sobald die Tabelle neue Daten hat
+      // Balken-Chart aktualisieren, sobald die Tabelle neue Daten hat
       this.byId("requestsTable").attachUpdateFinished(function () {
         this._refreshAnalytics();
       }, this);
@@ -85,11 +84,10 @@ sap.ui.define([
         { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     },
 
-    // --- Analytical-Teil: Donut, Filter-Optionen ----------------------------
+    // --- Analytical-Teil: Balken-Chart, Filter-Optionen ---------------------
 
-    // Kurzes Format fuer die Donut-Legende: ganze Franken ohne Dezimalen
-    // ("CHF 9'382"). Das lange Format ("CHF 9'382.45 · 3 Belege") wurde
-    // in der Legende des Controls am rechten Kartenrand abgeschnitten.
+    // Kurzes Format fuer die Balken-Werte: ganze Franken ohne Dezimalen
+    // ("CHF 9'382"), gefolgt vom Anteil ("· 35%").
     _fmtCHF: function (v) {
       return "CHF " + Number(v || 0).toLocaleString("de-CH",
         { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -102,7 +100,7 @@ sap.ui.define([
       var that = this;
       return oLB.requestContexts(0, 500).then(function (aCtx) {
         var aData = aCtx.map(function (c) { return c.getObject() || {}; });
-        that._renderDonut(aData);
+        that._renderBars(aData);
         that._fillFilterOptions(aData);
       }).catch(function () { /* Analytics sind Anzeige, kein Blocker */ });
     },
@@ -119,75 +117,88 @@ sap.ui.define([
       return { byStatus: m, total: total };
     },
 
-    // Visual Filter als echtes UI5-Control (InteractiveDonutChart):
-    // ein Segment pro Status mit Betrag > 0. Die Legende des Controls
-    // zeigt Label + displayedValue – bewusst kurz gehalten
-    // ("% · CHF-Betrag", keine Dezimalen, keine Beleg-Anzahl), damit
-    // nichts am Kartenrand abgeschnitten wird. Das Segment des aktuell
-    // gesetzten Status-Filters wird als ausgewaehlt markiert.
-    _renderDonut: function (aData) {
+    // Visual Filter als echtes UI5-Control (InteractiveBarChart):
+    // ein Balken pro Status mit Betrag > 0. Der Wert steht als
+    // displayedValue VOLLSTAENDIG neben dem Balken
+    // ("CHF 3'735 · 35%") – anders als die Legende des frueheren
+    // Donut-Charts wird hier nichts am Kartenrand abgeschnitten.
+    // Die Balkenlaenge skaliert auf den groessten Statusbetrag,
+    // die Farbe ist die semantische ValueColor des Status. Der
+    // Balken des aktuell gesetzten Status-Filters ist selektiert.
+    _renderBars: function (aData) {
       var st = this._statsByStatus(aData);
-      var oChart = this.byId("statusDonut");
-      var oEmpty = this.byId("donutEmpty");
+      var oChart = this.byId("statusBars");
+      var oEmpty = this.byId("statusEmpty");
       if (!oChart) { return; }
       var sActive = this.byId("filterStatus").getSelectedKey();
-      var aSeg = STATUS_ORDER.filter(function (s) { return st.byStatus[s].sum > 0; });
-      oChart.destroySegments();
-      if (!st.total.sum || !aSeg.length) {
+      var aBars = STATUS_ORDER.filter(function (s) { return st.byStatus[s].sum > 0; });
+      oChart.destroyBars();
+      if (!st.total.sum || !aBars.length) {
         oChart.setVisible(false);
         if (oEmpty) { oEmpty.setVisible(true); }
         return;
       }
       oChart.setVisible(true);
       if (oEmpty) { oEmpty.setVisible(false); }
-      oChart.setDisplayedSegments(aSeg.length);
-      aSeg.forEach(function (s) {
+      oChart.setDisplayedBars(aBars.length);
+      aBars.forEach(function (s) {
         var oS = st.byStatus[s];
         var iPct = Math.round(oS.sum / st.total.sum * 100);
-        var oSeg = new InteractiveDonutChartSegment({
+        var oBar = new InteractiveBarChartBar({
           label: STATUS_LABEL[s],
           value: Math.round(oS.sum * 100) / 100,
-          displayedValue: iPct + "% · " + this._fmtCHF(oS.sum),
+          displayedValue: this._fmtCHF(oS.sum) + " · " + iPct + "%",
           color: STATUS_VALUE_COLOR[s],
           selected: sActive === s
         });
-        // Status-Schluessel am Segment merken (fuer selectionChanged);
+        // Status-Schluessel am Balken merken (fuer selectionChanged);
         // Fallback ist der Abgleich ueber das (eindeutige) Label.
-        oSeg.data("status", s);
-        oChart.addSegment(oSeg);
+        oBar.data("status", s);
+        oChart.addBar(oBar);
       }, this);
     },
 
-    // Segment im Donut angeklickt: der Visual Filter ist ein
-    // Einzel-Status-Filter. Neu ausgewaehltes Segment -> Filter auf
-    // diesen Status (andere Segmente abwaehlen); Abwahl des aktiven
-    // Segments -> Filter zuruecksetzen. Das Control erlaubt Mehrfach-
-    // auswahl, daher die anderen Segmente programmatisch abwaehlen
-    // (_bDonutSync verhindert Rekursion ueber selectionChanged).
-    onDonutSelectionChanged: function (oEvent) {
-      if (this._bDonutSync) { return; }
-      var oSegment = oEvent.getParameter("segment");
-      if (!oSegment) { return; }
-      var bSelected = oEvent.getParameter("selected");
-      var sStatus = oSegment.data("status");
-      if (!sStatus) {
-        STATUS_ORDER.forEach(function (s) {
-          if (STATUS_LABEL[s] === oSegment.getLabel()) { sStatus = s; }
-        });
-      }
-      if (!sStatus) { return; }
+    // Balken angeklickt: der Visual Filter ist ein Einzel-Status-
+    // Filter. Der selectionChanged-Event des BarChart liefert die
+    // neue Auswahl als Array (selectedBars): Enthaelt sie einen
+    // Balken, dessen Status nicht der aktive Filter ist -> auf
+    // diesen Status filtern (alle anderen Balken programmatisch
+    // abwaehlen, _bBarSync verhindert Rekursion). Ist die Auswahl
+    // leer (aktiver Balken abgewählt) -> Filter zuruecksetzen.
+    onBarSelectionChanged: function (oEvent) {
+      if (this._bBarSync) { return; }
+      var aSelected = oEvent.getParameter("selectedBars") || [];
       var oSel = this.byId("filterStatus");
-      if (bSelected) {
-        this._bDonutSync = true;
-        this.byId("statusDonut").getSegments().forEach(function (oSeg) {
-          if (oSeg !== oSegment && oSeg.getSelected()) { oSeg.setSelected(false); }
+      var sActive = oSel.getSelectedKey();
+      var oNew = null, sNewKey = null;
+      aSelected.forEach(function (oBar) {
+        var s = oBar.data("status");
+        if (!s) {
+          STATUS_ORDER.forEach(function (k) {
+            if (STATUS_LABEL[k] === oBar.getLabel()) { s = k; }
+          });
+        }
+        if (s && s !== sActive && !oNew) { oNew = oBar; sNewKey = s; }
+      });
+      if (!oNew && aSelected.length && sActive) {
+        // Nur der aktive Balken ist (noch) selektiert, z. B. weil ein
+        // zweiter Balken abgewählt wurde: Filter unveraendert lassen.
+        var bActiveIn = aSelected.some(function (oBar) {
+          return (oBar.data("status") || "") === sActive;
         });
-        this._bDonutSync = false;
-        oSel.setSelectedKey(sStatus);
-      } else if (oSel.getSelectedKey() === sStatus) {
+        if (bActiveIn) { return; }
+      }
+      if (oNew) {
+        this._bBarSync = true;
+        this.byId("statusBars").getBars().forEach(function (oBar) {
+          if (oBar !== oNew && oBar.getSelected()) { oBar.setSelected(false); }
+        });
+        this._bBarSync = false;
+        oSel.setSelectedKey(sNewKey);
+      } else if (!aSelected.length && sActive) {
         oSel.setSelectedKey("");
       } else {
-        return; // Abwahl eines nicht aktiven Segments: Filter unveraendert
+        return; // Keine relevante Aenderung
       }
       this._applyFilters();
     },
