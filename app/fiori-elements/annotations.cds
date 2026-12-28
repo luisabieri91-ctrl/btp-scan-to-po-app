@@ -82,11 +82,11 @@ annotate ScanToPoService.PurchaseRequests with @(
   UI.LineItem : [
     {
       $Type : 'UI.DataField',
-      Value : supplierName
+      Value : supplierId
     },
     {
       $Type : 'UI.DataField',
-      Value : supplierId
+      Value : supplierName
     },
     {
       $Type : 'UI.DataField',
@@ -94,12 +94,12 @@ annotate ScanToPoService.PurchaseRequests with @(
     },
     {
       $Type : 'UI.DataField',
-      Value : storeName
+      Value : plant,
+      Label : 'Filialnr.'
     },
     {
       $Type : 'UI.DataField',
-      Value : plant,
-      Label : 'Filialnr.'
+      Value : storeName
     },
     {
       $Type : 'UI.DataField',
