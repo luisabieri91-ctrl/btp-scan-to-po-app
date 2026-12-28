@@ -10,6 +10,19 @@ type Status : String enum {
   Fehler;
 }
 
+/**
+ * Die vier Demo-Benutzer der Funktionstrennung (feste Werteliste fuer
+ * den userId-Parameter der gebundenen Aktionen, siehe service.cds):
+ * Fiori Elements rendert den Parameter damit als Auswahlliste mit
+ * festen Werten statt als Freitextfeld – ein unbekannter Benutzer
+ * (z. B. "luisa") ist gar nicht erst eingebbar.
+ */
+entity DemoUsers {
+  key userId   : String(10);   // USER01..USER04
+      userName : String(80);   // Anzeigename, z. B. "Anna Erfasser"
+      role     : String(20);   // Erfasser | Pruefer | Freigeber | Einkaeufer
+}
+
 /** Kopf der Einkaufsanforderung aus einem PDF */
 entity PurchaseRequests : cuid, managed {
   status         : Status default 'Entwurf';

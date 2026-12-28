@@ -328,6 +328,32 @@ unabhängig bedienbar. Per Headless-Render verifiziert (Seed-Basis:
 CHF 1'234, Total CHF 10'527; Klick auf Säule 1000 → 4 Zeilen,
 erneuter Klick → wieder 9).
 
+### Fix-Runde 5: Kein Freitext-Benutzer mehr, echte Fehlermeldungen
+
+Die Benutzerin hatte im Aktionsdialog den Freitext-Benutzer „luisa"
+eingegeben; der Server lehnte die Aktion ab und die UI zeigte nur
+einen nichtssagenden „Error"-Dialog. Zwei Änderungen:
+
+1. **Unbekannte Benutzer sind nicht mehr eingebbar:** Der
+   `userId`-Parameter der drei gebundenen Aktionen
+   (`markReviewedBound`, `releaseBound`, `createPurchaseOrderBound`)
+   hat jetzt eine **Werteliste mit festen Werten** auf der neuen
+   Read-only-Entität `DemoUsers` (USER01–USER04): Fiori Elements
+   rendert den Parameter im Aktionsdialog damit als Auswahlliste
+   statt als Freitextfeld. (Ein Enum-Typ allein reicht nicht – CAP
+   bildet ihn für Aktionsparameter als `Edm.String` ab und FE zeigt
+   weiter ein Textfeld; geprüft per `$metadata` + Render.) In der
+   Freestyle-App war der Benutzer schon immer eine `Select`-Box mit
+   genau diesen vier Einträgen (Listen-, Detail- und Postfach-View).
+2. **Fehlertexte werden nicht mehr verschluckt:** Alle
+   Aktions-Fehler der Freestyle-Controller laufen jetzt über einen
+   `fnErrorText`-Helfer, der die echte deutsche Server-Meldung aus
+   `error.details[]` / `error.message` des OData-V4-Fehlers zieht –
+   bei $batch-Fehlern trägt `e.message` nämlich oft nur das
+   generische „Error", während die Regel-Meldung (Funktionstrennung,
+   blockierte Prüfungen, unbekannter Benutzer) im Fehlerobjekt
+   steckt. Ein generisches „Error" wird nie mehr allein angezeigt.
+
 ---
 
 ## 3. Die fünf Beispiele

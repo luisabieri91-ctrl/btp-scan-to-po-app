@@ -26,6 +26,34 @@ sap.ui.define([
   // "vh"-Modell.
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
 
+  // Verstaendlichen Fehlertext aus einem OData-V4-Rejection-Fehler
+  // holen: Bei Aktionsfehlern im $batch traegt e.message oft nur das
+  // generische "Error" (so sah die Benutzerin einen leeren Error-
+  // Dialog), waehrend die echte deutsche Server-Meldung in
+  // e.error.message bzw. e.error.details[] steckt. Reihenfolge:
+  // Details -> error.message -> e.message; ein generisches "Error"
+  // wird nie allein angezeigt.
+  function fnErrorText(e) {
+    if (!e) { return "Unbekannter Fehler."; }
+    var oErr = e.error || {};
+    var aDetails = oErr.details || e.details || [];
+    var aMsgs = [];
+    aDetails.forEach(function (d) {
+      var s = d && (typeof d.message === "string" ? d.message : (d.message && d.message.value));
+      if (s) { aMsgs.push(s); }
+    });
+    if (aMsgs.length) { return aMsgs.join("\n"); }
+    var sMsg = "";
+    if (typeof oErr.message === "string" && oErr.message) { sMsg = oErr.message; }
+    else if (oErr.message && oErr.message.value) { sMsg = oErr.message.value; }
+    else if (e.message) { sMsg = e.message; }
+    if (!sMsg || sMsg === "Error" || /^HTTP request failed/i.test(sMsg)) {
+      return "Die Aktion wurde vom Server abgelehnt (Status " +
+        (e.status || oErr.code || "?") + ").";
+    }
+    return sMsg;
+  }
+
   return Controller.extend("scan2po.review.controller.List", {
 
     onInit: function () {
@@ -511,7 +539,7 @@ sap.ui.define([
           return oAction.execute().then(function () {
             aLines.push("• " + sLabel + ": " + oCfg.doneText);
           }).catch(function (e) {
-            aLines.push("• " + sLabel + ": abgelehnt – " + e.message);
+            aLines.push("• " + sLabel + ": abgelehnt – " + fnErrorText(e));
           });
         });
       });
@@ -583,7 +611,7 @@ sap.ui.define([
               aLines.push("• " + sLabel + ": nicht angelegt – " + (oRes.message || "Fehler bei der Anlage"));
             }
           }).catch(function (e) {
-            aLines.push("• " + sLabel + ": Fehler – " + e.message);
+            aLines.push("• " + sLabel + ": Fehler – " + fnErrorText(e));
           });
         });
       });
@@ -744,7 +772,7 @@ sap.ui.define([
         // Tabelle + Analytics ziehen ueber updateFinished nach
         that.byId("requestsTable").getBinding("items").refresh();
       }).catch(function (e) {
-        MessageToast.show("Fehler: " + e.message);
+        MessageToast.show("Fehler: " + fnErrorText(e));
       });
     }
   });

@@ -33,9 +33,76 @@ service ScanToPoService {
     // BAPI-RETURN-Ergebnis). Der handelnde Demo-Benutzer kommt – wie im
     // Freestyle-UI – als Parameter userId (USER01..USER04); Fiori Elements
     // zeigt dafuer automatisch einen Parameter-Dialog.
-    action markReviewedBound(userId : String) returns String;
-    action releaseBound(userId : String) returns String;
-    action createPurchaseOrderBound(userId : String) returns PoCreateResult;
+    // Der userId-Parameter hat eine Werteliste mit festen Werten
+    // (Entitaet DemoUsers): Fiori Elements rendert ihn im
+    // Aktionsdialog als Auswahlliste statt als Freitextfeld – ein
+    // unbekannter Benutzer ist nicht eingebbar.
+    action markReviewedBound(userId : String @(
+      Common.ValueList : {
+        $Type          : 'Common.ValueListType',
+        CollectionPath : 'DemoUsers',
+        Parameters     : [
+          {
+            $Type             : 'Common.ValueListParameterInOut',
+            LocalDataProperty : userId,
+            ValueListProperty : 'userId'
+          },
+          {
+            $Type             : 'Common.ValueListParameterDisplayOnly',
+            ValueListProperty : 'userName'
+          },
+          {
+            $Type             : 'Common.ValueListParameterDisplayOnly',
+            ValueListProperty : 'role'
+          }
+        ]
+      },
+      Common.ValueListWithFixedValues : true
+    )) returns String;
+    action releaseBound(userId : String @(
+      Common.ValueList : {
+        $Type          : 'Common.ValueListType',
+        CollectionPath : 'DemoUsers',
+        Parameters     : [
+          {
+            $Type             : 'Common.ValueListParameterInOut',
+            LocalDataProperty : userId,
+            ValueListProperty : 'userId'
+          },
+          {
+            $Type             : 'Common.ValueListParameterDisplayOnly',
+            ValueListProperty : 'userName'
+          },
+          {
+            $Type             : 'Common.ValueListParameterDisplayOnly',
+            ValueListProperty : 'role'
+          }
+        ]
+      },
+      Common.ValueListWithFixedValues : true
+    )) returns String;
+    action createPurchaseOrderBound(userId : String @(
+      Common.ValueList : {
+        $Type          : 'Common.ValueListType',
+        CollectionPath : 'DemoUsers',
+        Parameters     : [
+          {
+            $Type             : 'Common.ValueListParameterInOut',
+            LocalDataProperty : userId,
+            ValueListProperty : 'userId'
+          },
+          {
+            $Type             : 'Common.ValueListParameterDisplayOnly',
+            ValueListProperty : 'userName'
+          },
+          {
+            $Type             : 'Common.ValueListParameterDisplayOnly',
+            ValueListProperty : 'role'
+          }
+        ]
+      },
+      Common.ValueListWithFixedValues : true
+    )) returns PoCreateResult;
   };
 
   entity PurchaseRequestItems as projection on scan2po.PurchaseRequestItems;
@@ -49,6 +116,10 @@ service ScanToPoService {
    */
   @readonly
   entity SourceDocuments as projection on scan2po.SourceDocuments;
+
+  /** Die vier Demo-Benutzer (Werteliste des userId-Aktionsparameters). */
+  @readonly
+  entity DemoUsers as projection on scan2po.DemoUsers;
 
   /** Werteliste der vorhandenen Lieferanten (Suchhilfe im FE-Filter). */
   @readonly
