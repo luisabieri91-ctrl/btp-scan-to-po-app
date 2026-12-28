@@ -75,6 +75,25 @@ sap.ui.define([
       return Number(v).toLocaleString("de-CH",
         { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     },
+    // Confidence als Prozentwert ("93 %") statt roher Dezimalzahl
+    // ("0.930") – die Farbe (Warning/Success) setzt die View per
+    // Expression Binding auf denselben Rohwert.
+    fmtConfidence: function (v) {
+      if (v === null || v === undefined || v === "") { return "–"; }
+      return Math.round(Number(v) * 100) + " %";
+    },
+    // Sichtbarkeit des "Bestätigen"-Buttons als Formatter statt als
+    // zusammengesetzter Expression Binding: Die Expression
+    // ${confidence} < 0.8 && ${confirmed} !== true wertete in der
+    // real gerenderten App fuer confidence 0.93 faelschlich true aus
+    // (Button trotz hoher Confidence sichtbar – per Headless-Render
+    // nachgemessen, Gleichheits-Expressions daneben arbeiten korrekt).
+    // Der Formatter erhaelt per targetType 'any' die Rohwerte und
+    // entscheidet exakt: Button nur, wenn die Position bestaetigt
+    // werden MUSS (Confidence < 0.80) und noch nicht bestaetigt ist.
+    fmtConfirmVisible: function (fConfidence, bConfirmed) {
+      return Number(fConfidence) < 0.8 && bConfirmed !== true;
+    },
     fmtDate: function (v) {
       if (!v) { return "–"; }
       var d = (v instanceof Date) ? v : new Date(v);

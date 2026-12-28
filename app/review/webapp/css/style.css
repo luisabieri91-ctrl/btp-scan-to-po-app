@@ -90,3 +90,9 @@
   font-weight: 700;
   color: #1d2d3e;
 }
+
+/* --- Detail-View: Gesamt-Zelle einer Position (Rohwert, de-CH) --- */
+.detailGesamtValue {
+  font-weight: 600;
+  color: #1d2d3e;
+}

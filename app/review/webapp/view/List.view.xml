@@ -161,9 +161,19 @@
               </HBox>
               <Text text="{plant}"/>
               <Text text="{storeName}"/>
-              <ObjectNumber
-                number="{path: 'totalAmount', formatter: '.fmtAmount'}"
-                unit="{currency}" emphasized="false"/>
+              <!-- Betrag als Text aus der ROHEN Zahl (fmtAmount, de-CH).
+                   targetType 'any' ist Pflicht: Ohne sie formatiert das
+                   OData-V4-Modell den Decimal-Wert VOR dem Formatter mit
+                   dem OData-Typ im Anzeige-Locale vor ("1,312.00" en /
+                   "1.312,00" de) – Number() scheitert an der Gruppierung
+                   und ALLE Betraege >= 1'000 wurden "NaN" (Detail-Header
+                   und Positionen-Gesamt ebenso). Mit 'any' erhaelt der
+                   Formatter den Rohwert. Kein ObjectNumber verwenden:
+                   es parst den formatierten String ebenfalls erneut. -->
+              <HBox justifyContent="End" alignItems="Center">
+                <Text text="{path: 'totalAmount', formatter: '.fmtAmount', targetType: 'any'}"/>
+                <Text text="{currency}" class="sapUiTinyMarginBegin"/>
+              </HBox>
               <ObjectStatus
                 text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
                 icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"

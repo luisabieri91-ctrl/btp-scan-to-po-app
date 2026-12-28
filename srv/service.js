@@ -70,6 +70,29 @@ module.exports = cds.service.impl(async function () {
     const result = doxMock.extract(fileName, {
       variant, photo: channel === 'Photo', pageCount,
     });
+    // Zahlen-Disziplin: Alle Betraege/Mengen/Konfidenzen werden hier
+    // zentral auf echte Zahlen normalisiert, BEVOR sie persistiert
+    // werden (Absicherung fuer alle Eingangskanaele; die Mock-Werte
+    // sind bereits numerisch). Der tatsaechliche NaN-Fehler der Anzeige
+    // lag NICHT hier, sondern im UI: Ohne targetType 'any' formatiert
+    // das OData-V4-Modell Decimal-Werte vor dem Custom-Formatter im
+    // Anzeige-Locale vor ("1,312.00"), woran Number() scheitert –
+    // behoben in den Views (siehe List.view.xml). Faellt eine
+    // Positionssumme aus (kein endlicher Wert), wird sie hier aus
+    // Menge x Einzelpreis nachgerechnet.
+    const numOr = (v, fallback) => {
+      if (v === null || v === undefined || v === '') return fallback;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    result.header.totalAmount = numOr(result.header.totalAmount, 0);
+    for (const item of result.items) {
+      item.quantity = numOr(item.quantity, 0);
+      item.unitPrice = numOr(item.unitPrice, 0);
+      item.totalPrice = numOr(item.totalPrice,
+        Math.round(item.quantity * item.unitPrice * 100) / 100);
+      item.confidence = numOr(item.confidence, null);
+    }
     const { header, items: itemsEntity, draftUUID } = await findRequest(requestID);
     await UPDATE(header, requestID).with({
       ...result.header,
@@ -119,7 +142,25 @@ module.exports = cds.service.impl(async function () {
     const channel = sourceType === 'Photo' ? 'Photo' : 'PDF';
     // variant waehlt das Beispiel-Szenario des Mock-DOX ('retail' = Standard)
     const v = ['retail', 'problems', 'expired', 'opening', 'bakery'].includes(variant) ? variant : 'retail';
-    return doExtract(requestID, { fileName, channel, pageCount, variant: v }, user);
+    const result = await doExtract(requestID, { fileName, channel, pageCount, variant: v }, user);
+    // Draft-Aktivierung (Fix "Antrag nach Uebernehmen unsichtbar"):
+    // Das UI legt den Antrag per POST auf der draft-faehigen Entitaet an
+    // -> er liegt als DRAFT (IsActiveEntity=false) in der Draft-Tabelle.
+    // Die Listen-Query liefert aber nur AKTIVE Instanzen; ohne
+    // Aktivierung blieb der extrahierte Antrag unsichtbar (Erfolgs-
+    // meldung im UI, aber keine neue Zeile). Nach abgeschlossener
+    // Extraktion wird der Draft daher hier aktiviert ('SAVE' ist die
+    // programmatische Draft-Aktivierung von CAP). Erkennungsmerkmal
+    // Draft: findRequest liefert eine draftUUID (bei aktiven Instanzen
+    // null) – die programmatische READ-Antwort enthaelt IsActiveEntity
+    // nicht als Feld. Der E-Mail-Import braucht die Aktivierung nicht:
+    // er INSERTet programmatisch und landet direkt in der aktiven
+    // Tabelle.
+    const found = await findRequest(requestID);
+    if (found.request && found.draftUUID) {
+      await this.tx(req).send('SAVE', PurchaseRequests, { ID: requestID, IsActiveEntity: false });
+    }
+    return result;
   });
 
   // --- E-Mail-Eingang: Postfach lesen + Angebot importieren -----------------
