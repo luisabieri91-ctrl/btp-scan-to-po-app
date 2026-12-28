@@ -1,0 +1,100 @@
+/* Scan-to-PO Review – Analytical-List-Page-Stil (helles Horizon) */
+.alpKpiRow {
+  gap: 0.5rem;
+}
+.alpCard {
+  background: #ffffff;
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.06), 0 2px 6px rgba(27, 43, 62, 0.07);
+  padding: 0.75rem 1rem;
+}
+.alpKpi {
+  flex: 1 1 9.5rem;
+  min-width: 9rem;
+}
+.alpKpiLabel {
+  font-size: 0.8125rem;
+  color: #5b738b;
+  text-transform: uppercase;
+  letter-spacing: 0.02rem;
+}
+.alpKpiValue {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 2.1rem;
+  color: #1d2d3e;
+}
+.alpValEntwurf { color: #0a6ed1; }
+.alpValGeprueft { color: #0f7b5f; }
+.alpValFreigegeben { color: #df6e0c; }
+.alpValBestellt { color: #7440db; }
+.alpKpiSub {
+  font-size: 0.875rem;
+  color: #5b738b;
+}
+.alpDonutWrap {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  padding: 0.25rem 0.5rem;
+}
+.alpDonut circle.seg {
+  fill: none;
+  stroke-width: 16;
+  cursor: pointer;
+}
+.alpDonut circle.seg:hover { opacity: 0.82; }
+.alpDonut circle.bg {
+  fill: none;
+  stroke: #edf1f5;
+  stroke-width: 16;
+}
+.alpDonutTotal {
+  font-size: 15px;
+  font-weight: 700;
+  fill: #1d2d3e;
+  text-anchor: middle;
+}
+.alpDonutUnit {
+  font-size: 8.5px;
+  fill: #5b738b;
+  text-anchor: middle;
+}
+.alpLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.alpChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid #d7dee6;
+  background: #ffffff;
+  border-radius: 1rem;
+  padding: 0.28rem 0.8rem;
+  font-size: 0.8125rem;
+  color: #1d2d3e;
+  cursor: pointer;
+  text-align: left;
+}
+.alpChip:hover { border-color: #0a6ed1; }
+.alpChipActive {
+  border-color: #0a6ed1;
+  background: #eaf3fc;
+  font-weight: 600;
+}
+.alpDot {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+.alpFilterBar {
+  background: #ffffff;
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.06), 0 2px 6px rgba(27, 43, 62, 0.07);
+  padding: 0.25rem 0.75rem;
+}

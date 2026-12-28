@@ -100,7 +100,24 @@ wird im Detail als MessageStrips (E rot, W orange, S grün) angezeigt.
 Jeder Schritt der Kette ist per Klick ausführbar — keine API-Aufrufe nötig.
 Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
 
-**Listen-View (Startseite)**
+**Listen-View (Startseite) — Analytical List Page**
+
+Die Startseite ist als Analytical List Page aufgebaut (helles Horizon,
+Freestyle-UI5): KPI-Karten oben, darunter der Visual Filter (Donut),
+eine Filterleiste und die Tabelle mit den Workflow-Aktionen. KPI-Karten
+und Donut werden aus **allen** Anträgen berechnet (eigene ungefilterte
+Bindung); die Filterleiste wirkt nur auf die Tabelle.
+
+| Element | Verhalten / Wirkung |
+|---|---|
+| KPI-Karten | „Belege gesamt" (Anzahl + Summe CHF) sowie je Status (`Entwurf`, `Geprüft`, `Freigegeben`, `Bestellung angelegt`) Anzahl + Summe CHF; live berechnet |
+| Visual Filter (Donut) | Betrag (CHF) nach Status als Donut mit Legenden-Chips (Status · % · CHF · Belege). Klick auf ein Segment oder einen Chip setzt den Status-Filter der Tabelle (erneuter Klick hebt ihn auf); „Alle anzeigen" setzt den Status-Filter zurück |
+| Filter „Lieferant" | Dropdown mit allen Lieferanten aus den Daten, Filter auf `supplierName` |
+| Filter „Status" | Dropdown (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler); wird vom Visual Filter mitgeführt |
+| Filter „Filiale" | Dropdown mit allen Werken aus den Daten (Werk + Filialname), Filter auf `plant` |
+| Filter „Quelle" | Alle / PDF / Foto / E-Mail / Beispiel. „Beispiel" = integrierte Beispiel-Angebote (`sourceFileName` beginnt mit `beispiel`); „PDF" = echte Uploads ohne die Beispiele |
+| Suche | Textfeld, wirkt live als Contains-Filter auf Angebotsnummer **oder** Lieferant |
+| Sortieren | Dropdown: „Erstellt am" (neueste zuerst) / „Betrag" (höchster zuerst) / „Status" |
 
 | Button / Element | Aktiv wenn | Wirkung |
 |---|---|---|
@@ -108,8 +125,10 @@ Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
 | Menü „PDF hochladen" → Beispiele A–E | immer (Extraktion serverseitig nur für Erfasser) | Neuer Antrag + Extraktion des Beispiel-Szenarios |
 | „Foto aufnehmen" | immer (Extraktion serverseitig nur für Erfasser) | Kamera/Dateiauswahl, Fotos werden zu einer PDF gemerged |
 | „E-Mail-Eingang" | immer | Wechselt in die Postfach-View |
-| Zeilen-Auswahl (Checkboxen, Mehrfachauswahl) | immer | Markiert Anträge für die Listen-Aktion |
-| „Bestellung anlegen" (Listen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Legt für jeden ausgewählten Antrag im Status `Freigegeben` die Bestellung an (aktueller Demo-Benutzer wird `poCreatedBy`); andere Status werden übersprungen. Danach erscheint eine **Ergebnisliste** pro Antrag: Bestellnummer oder Blockier-Grund (nicht freigegeben / erste RETURN-E-Meldung). Liste wird aktualisiert. |
+| Zeilen-Auswahl (Checkboxen, Mehrfachauswahl) | immer | Markiert Anträge für die Listen-Aktionen |
+| „Prüfen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Für jeden ausgewählten Antrag im Status `Entwurf` wird `markReviewed` mit dem aktuellen Demo-Benutzer aufgerufen (serverseitig nur Prüfer, Erfasser ≠ Prüfer, tiefe Positionen müssen bestätigt sein); andere Status werden übersprungen. Ergebnisliste pro Antrag: Erfolg oder Ablehnungs-Meldung des Servers |
+| „Genehmigen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Wie „Prüfen", aber `release` für Anträge im Status `Geprüft` (serverseitig nur Freigeber, Prüfer ≠ Freigeber) |
+| „Bestellung anlegen" (Tabellen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Legt für jeden ausgewählten Antrag im Status `Freigegeben` die Bestellung an (aktueller Demo-Benutzer wird `poCreatedBy`); andere Status werden übersprungen. Danach erscheint eine **Ergebnisliste** pro Antrag: Bestellnummer oder Blockier-Grund (nicht freigegeben / erste RETURN-E-Meldung). Liste wird aktualisiert. |
 | Zeile anklicken (ausserhalb der Checkbox) | immer | Öffnet die Detail-View |
 | „Öffnen" (Button in jeder Zeile) | immer | Öffnet die Detail-View desselben Antrags |
 

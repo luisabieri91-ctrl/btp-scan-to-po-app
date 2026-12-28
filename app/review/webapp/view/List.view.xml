@@ -1,11 +1,14 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
   controllerName="scan2po.review.controller.List" displayBlock="true">
-  <!-- Startseite mit den zwei Eingaengen (F1 / F1a):
+  <!-- Analytical List Page (Freestyle-UI5): KPI-Karten, Visual Filter
+       (Donut: Betrag nach Status), Filterleiste und Tabelle mit
+       Workflow-Aktionen auf der Auswahl (Pruefen / Genehmigen /
+       Bestellung anlegen). Darunter die zwei Eingaenge (F1 / F1a):
        - "Foto aufnehmen": verstecktes File-Input mit capture="environment"
          -> oeffnet auf dem Handy die Rueckkamera, Mehrfachauswahl = mehrseitiger
          Beleg (F1b). Auf dem Desktop faellt es auf die Bildauswahl zurueck.
-       - "PDF hochladen": Menue-Button mit eigener Datei ODER der integrierten
-         Beispiel-Angebots-PDF (kein Dateizugriff noetig).
+       - "PDF hochladen": Menue-Button mit eigener Datei ODER den integrierten
+         Beispiel-Angeboten (kein Dateizugriff noetig).
        Beide Eingaenge laufen danach in dieselbe Extraktions-Pipeline (F1c/F2).
        Die Inputs sind reine HTML-Elemente (core:HTML), die Change-Events
        haengt der List-Controller nach dem Rendering daran.
@@ -22,6 +25,88 @@
     </headerContent>
     <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
     <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
+
+    <!-- KPI-Karten: live aus allen Antraegen berechnet (List-Controller) -->
+    <HBox wrap="Wrap" class="alpKpiRow sapUiSmallMargin">
+      <VBox class="alpCard alpKpi">
+        <Text text="Belege gesamt" class="alpKpiLabel"/>
+        <Text id="kpiTotalCount" text="–" class="alpKpiValue"/>
+        <Text id="kpiTotalSum" text="" class="alpKpiSub"/>
+      </VBox>
+      <VBox class="alpCard alpKpi">
+        <Text text="Entwurf" class="alpKpiLabel"/>
+        <Text id="kpiEntwurfCount" text="–" class="alpKpiValue alpValEntwurf"/>
+        <Text id="kpiEntwurfSum" text="" class="alpKpiSub"/>
+      </VBox>
+      <VBox class="alpCard alpKpi">
+        <Text text="Geprüft" class="alpKpiLabel"/>
+        <Text id="kpiGeprueftCount" text="–" class="alpKpiValue alpValGeprueft"/>
+        <Text id="kpiGeprueftSum" text="" class="alpKpiSub"/>
+      </VBox>
+      <VBox class="alpCard alpKpi">
+        <Text text="Freigegeben" class="alpKpiLabel"/>
+        <Text id="kpiFreigegebenCount" text="–" class="alpKpiValue alpValFreigegeben"/>
+        <Text id="kpiFreigegebenSum" text="" class="alpKpiSub"/>
+      </VBox>
+      <VBox class="alpCard alpKpi">
+        <Text text="Bestellung angelegt" class="alpKpiLabel"/>
+        <Text id="kpiBestelltCount" text="–" class="alpKpiValue alpValBestellt"/>
+        <Text id="kpiBestelltSum" text="" class="alpKpiSub"/>
+      </VBox>
+    </HBox>
+
+    <!-- Visual Filter: Donut (Betrag nach Status), Klick filtert die Tabelle -->
+    <Panel class="sapUiSmallMargin alpCard">
+      <headerToolbar>
+        <OverflowToolbar>
+          <Title text="Visual Filter – Betrag nach Status" level="H3"/>
+          <ToolbarSpacer/>
+          <Button text="Alle anzeigen" icon="sap-icon://clear-filter" press=".onResetStatusFilter"
+            tooltip="Status-Filter des Visual Filters zuruecksetzen"/>
+        </OverflowToolbar>
+      </headerToolbar>
+      <core:HTML id="donutHtml" content="&lt;div&gt;&lt;/div&gt;"/>
+    </Panel>
+
+    <!-- Filterleiste (wirkt live auf die Tabelle) -->
+    <OverflowToolbar class="alpFilterBar sapUiSmallMargin">
+      <Label text="Lieferant"/>
+      <Select id="filterSupplier" change=".onFilterChange">
+        <core:Item key="" text="Alle"/>
+      </Select>
+      <Label text="Status"/>
+      <Select id="filterStatus" change=".onFilterChange">
+        <core:Item key="" text="Alle"/>
+        <core:Item key="Entwurf" text="Entwurf"/>
+        <core:Item key="Geprueft" text="Geprüft"/>
+        <core:Item key="Freigegeben" text="Freigegeben"/>
+        <core:Item key="BestellungAngelegt" text="Bestellung angelegt"/>
+        <core:Item key="Fehler" text="Fehler"/>
+      </Select>
+      <Label text="Filiale"/>
+      <Select id="filterPlant" change=".onFilterChange">
+        <core:Item key="" text="Alle"/>
+      </Select>
+      <Label text="Quelle"/>
+      <Select id="filterSource" change=".onFilterChange">
+        <core:Item key="" text="Alle"/>
+        <core:Item key="PDF" text="PDF"/>
+        <core:Item key="Photo" text="Foto"/>
+        <core:Item key="Email" text="E-Mail"/>
+        <core:Item key="Beispiel" text="Beispiel"/>
+      </Select>
+      <Label text="Suche"/>
+      <SearchField id="searchField" width="13rem" placeholder="Angebotsnr. / Lieferant"
+        liveChange=".onSearchLive" search=".onSearchLive"/>
+      <ToolbarSpacer/>
+      <Label text="Sortieren"/>
+      <Select id="sortSelect" change=".onSortChange">
+        <core:Item key="created" text="Erstellt am"/>
+        <core:Item key="total" text="Betrag"/>
+        <core:Item key="status" text="Status"/>
+      </Select>
+    </OverflowToolbar>
+
     <Table id="requestsTable" items="{/PurchaseRequests}"
       mode="MultiSelect" selectionChange=".onSelectionChange" itemPress=".onItemPress">
       <headerToolbar>
@@ -29,6 +114,12 @@
           <Title text="Anträge" level="H2"/>
           <ToolbarSpacer/>
           <Button text="E-Mail-Eingang" icon="sap-icon://inbox" press=".onInboxPress"/>
+          <Button text="Prüfen" icon="sap-icon://checklist" press=".onReviewSelected"
+            enabled="{view>/hasSelection}"
+            tooltip="Ausgewählte Anträge im Status Entwurf als geprüft markieren (nur Prüfer)"/>
+          <Button text="Genehmigen" icon="sap-icon://accept" press=".onReleaseSelected"
+            enabled="{view>/hasSelection}"
+            tooltip="Ausgewählte Anträge im Status Geprüft freigeben (nur Freigeber)"/>
           <Button text="Bestellung anlegen" icon="sap-icon://sales-order" type="Emphasized"
             press=".onCreatePoForSelected" enabled="{view>/hasSelection}"
             tooltip="Bestellung für alle ausgewählten Anträge im Status Freigegeben anlegen"/>
