@@ -21,7 +21,8 @@ Dann: **http://localhost:4004/fiori-elements/webapp/index.html**
 ## Was die App zeigt
 
 - **List Report** über `ScanToPoService.PurchaseRequests`: Lieferant,
-  Angebotsnummer, Filiale, Betrag (Währung), Status mit Kritikalität,
+  Lieferantennr. (Kreditor-Nr. aus `supplierId`), Angebotsnummer, Filiale,
+  Filialnr. (Werk aus `plant`), Betrag (Währung), Status mit Kritikalität,
   Quelle, PO-Nummer; Filter und Suchhilfen (Lieferant, Filiale).
 - **Object Page** mit Kopf-Feldgruppe und Positionen-Tabelle.
 - **Aktionen** „Als geprüft markieren", „Freigeben", „Bestellung

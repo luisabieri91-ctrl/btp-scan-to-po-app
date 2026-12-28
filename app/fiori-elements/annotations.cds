@@ -42,6 +42,7 @@ annotate ScanToPoService.PurchaseRequests with {
     }
   );
   storeName   @Common.Label: 'Filiale';
+  supplierId  @Common.Label: 'Lieferantennr.';
   quoteNumber @Common.Label: 'Angebotsnummer';
   quoteDate   @Common.Label: 'Angebotsdatum';
   totalAmount @(
@@ -85,11 +86,20 @@ annotate ScanToPoService.PurchaseRequests with @(
     },
     {
       $Type : 'UI.DataField',
+      Value : supplierId
+    },
+    {
+      $Type : 'UI.DataField',
       Value : quoteNumber
     },
     {
       $Type : 'UI.DataField',
       Value : storeName
+    },
+    {
+      $Type : 'UI.DataField',
+      Value : plant,
+      Label : 'Filialnr.'
     },
     {
       $Type : 'UI.DataField',

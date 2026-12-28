@@ -526,8 +526,9 @@ sie per `using` hinzu.
 
 ### Enthalten
 
-- **List Report** mit den Spalten Lieferant, Angebotsnummer, Filiale,
-  Betrag (mit Währung), Status (mit Kritikalität: Entwurf neutral,
+- **List Report** mit den Spalten Lieferant, Lieferantennr.
+  (Kreditor-Nr., Feld `supplierId`), Angebotsnummer, Filiale, Filialnr.
+  (Werk, Feld `plant`), Betrag (mit Währung), Status (mit Kritikalität: Entwurf neutral,
   Geprüft Information, Freigegeben/„Bestellung angelegt" Erfolg),
   Quelle und PO-Nummer; Filter für Lieferant, Status, Filiale und
   Quelle; Suchhilfen für Lieferant und Filiale (aus den
