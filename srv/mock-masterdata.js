@@ -1,45 +1,91 @@
 'use strict';
 /**
  * Mock-Stammdaten fuer die Ausnahme-Pruefungen bei der Bestellanlage
- * (siehe mock-po.js). In Produktion: Werk-/Materialstamm, Listung und
- * Kontraktpreise aus dem S/4-System lesen. Alles Beispieldaten.
+ * (siehe mock-po.js). In Produktion: Werk-/Materialstamm, Listung,
+ * Kontraktpreise und Lieferantenstamm aus dem S/4-System lesen.
+ * Alles Beispieldaten.
  *
- * Werke = Filialen. Materialstämme mit Listung pro Werk und Vertragspreis.
- * Der Weihnachtsbaum existiert im Materialstamm, ist aber fuer kein Werk
- * gelistet (Demo fuer die Listungs-Pruefung).
+ * Werke = Filialen (1000 Zürich HB, 2000 Winterthur geschlossen,
+ * 3000 Bern Welle, 4000 Luzern). 21 Materialien in fuenf Kategorien
+ * (Filialbedarf, IT/POS, Dienstleistungen, Lebensmittel, Saison) mit
+ * Listung pro Werk und Vertragspreis. Lieferanten mit eigenen Merkmalen
+ * (gesperrt, EUR, Mindestbestellwert, Liefertage, Branche).
  */
 const PLANTS = {
   '1000': { name: 'Filiale Zürich HB (Beispiel)', open: true, budgetRemaining: 8000.0 },
   '2000': { name: 'Filiale Winterthur (Beispiel)', open: false, budgetRemaining: 8000.0 },
+  '3000': { name: 'Filiale Bern Welle (Beispiel)', open: true, budgetRemaining: 5000.0 },
+  '4000': { name: 'Filiale Luzern (Beispiel)', open: true, budgetRemaining: 3000.0 },
 };
 
 const SUPPLIER_TERMS = {
-  minOrderValue: 150.0, // Mindestbestellwert des Lieferanten (CHF)
+  minOrderValue: 150.0, // globaler Mindestbestellwert (CHF), lieferantenspezifisch ueberschreibbar
 };
 
 const APPROVAL_LIMIT = 10000.0; // Freigabe-Limit: darueber keine Anlage (CHF)
 
-const MATERIALS = {
-  // Standard-Filialbedarf, gelistet in Werk 1000 (Einkaufswagen auch in 2000)
-  '100001': { text: 'Einkaufswagen 145 L (Beispiel)', contractPrice: 189.0, listedIn: ['1000', '2000'], packSize: null },
-  '100002': { text: 'Regalelement Metall 90 cm (Beispiel)', contractPrice: 145.0, listedIn: ['1000'], packSize: null },
-  // Vertragspreis 920.00 vs. Angebot 1'150.00 -> +25 % Preisabweichung (Warnung)
-  '100003': { text: 'Kassensystem POS Terminal (Beispiel)', contractPrice: 920.0, listedIn: ['1000'], packSize: null },
-  '100004': { text: 'Preisschilder-Set (Beispiel)', contractPrice: 6.4, listedIn: ['1000'], packSize: null },
-  // Nur in Verpackungseinheiten zu 100 bestellbar
-  '100005': { text: 'Tragetaschen Papier gross (Beispiel)', contractPrice: 0.85, listedIn: ['1000'], packSize: 100 },
-  '100006': { text: 'Anlieferung Filiale (Beispiel)', contractPrice: 85.0, listedIn: ['1000'], packSize: null },
-  // Saisonal gelistet: nur 01.11.–31.12. fuer Werk 1000 (Pruefung gegen Liefertermin)
-  '100007': { text: 'Weihnachtsbaum Echt (Beispiel)', contractPrice: 49.0, listedIn: [], seasonal: { plants: ['1000'] }, packSize: null },
-  // Existiert im Materialstamm, ist aber gar nicht gelistet (Demo "nicht gelistet")
-  '100008': { text: 'Gartenmöbel-Set (Beispiel)', contractPrice: 349.0, listedIn: [], packSize: null },
-  // Neueröffnung Filiale (Beispiel D): Grossgeräte, gelistet in Werk 1000
-  '100009': { text: 'Kühlregal Theke (Beispiel)', contractPrice: 4850.0, listedIn: ['1000'], packSize: null },
-  '100010': { text: 'Warensicherungssystem EAS (Beispiel)', contractPrice: 4500.0, listedIn: ['1000'], packSize: null },
-  // Baeckerei-Sortiment (E-Mail-Angebot MAIL-002 / Beispiel E), Lebensmittel (MwSt 2.6 %)
-  '200001': { text: 'Gipfeli (Beispiel)', contractPrice: 1.1, listedIn: ['1000'], packSize: null, food: true },
-  '200002': { text: 'Zopf 500 g (Beispiel)', contractPrice: 4.6, listedIn: ['1000'], packSize: null, food: true },
-  '200003': { text: 'Sandwich-Platten gemischt (Beispiel)', contractPrice: 18.5, listedIn: ['1000'], packSize: null, food: true },
+/**
+ * Lieferantenstamm (Mock). Merkmale steuern einzelne Pruefungen in
+ * mock-po.js: blocked -> E 212, minOrderValue -> E 215,
+ * deliveryDays (UTC-Wochentage, 1=Mo … 5=Fr) -> W 224.
+ * Unbekannte Lieferanten fallen auf die Heuristiken in supplierInfo()
+ * zurueck (Namens-Suche "gesperrt" / "Bäckerei"), damit die Beispiele
+ * auch ohne exakten Stammsatz gleich reagieren.
+ */
+const SUPPLIERS = {
+  'Retail Bedarf AG (Beispiel)': { category: 'Filialbedarf', currency: 'CHF' },
+  'Bäckerei Muster AG (Beispiel)': { category: 'Lebensmittel / Direktlieferant', deliveryDays: [1, 3, 5] },
+  'Reinigung Sauber AG (Beispiel)': { category: 'Dienstleistung (Reinigung)' },
+  'Druckerei PrintPlus AG (Beispiel)': { category: 'Dienstleistung (Druck)' },
+  'Elektro Steiner AG (Beispiel)': { category: 'Handwerk (Elektro / Reparatur)' },
+  'Euro Office Supplies GmbH (Beispiel)': { category: 'Bürobedarf (EU)', currency: 'EUR' },
+  'Kleinbedarf Mini AG (Beispiel)': { category: 'Filialbedarf', minOrderValue: 500.0 },
+  'Alte Handels GmbH (gesperrt) (Beispiel)': { category: '—', blocked: true },
 };
 
-module.exports = { PLANTS, SUPPLIER_TERMS, APPROVAL_LIMIT, MATERIALS };
+function supplierInfo(name) {
+  if (name && SUPPLIERS[name]) return SUPPLIERS[name];
+  const info = {};
+  if (/gesperrt/i.test(name || '')) info.blocked = true;
+  if (/Bäckerei/i.test(name || '')) info.deliveryDays = [1, 3, 5];
+  return info;
+}
+
+const MATERIALS = {
+  // --- Filialbedarf ---------------------------------------------------------
+  '100001': { text: 'Einkaufswagen 145 L (Beispiel)', category: 'Filialbedarf', contractPrice: 189.0, listedIn: ['1000', '2000', '3000', '4000'], packSize: null },
+  '100002': { text: 'Regalelement Metall 90 cm (Beispiel)', category: 'Filialbedarf', contractPrice: 145.0, listedIn: ['1000', '3000'], packSize: null },
+  '100004': { text: 'Preisschilder-Set (Beispiel)', category: 'Filialbedarf', contractPrice: 6.4, listedIn: ['1000', '3000', '4000'], packSize: null },
+  // Nur in Verpackungseinheiten zu 100 bestellbar
+  '100005': { text: 'Tragetaschen Papier gross (Beispiel)', category: 'Filialbedarf', contractPrice: 0.85, listedIn: ['1000', '3000'], packSize: 100 },
+  '100006': { text: 'Anlieferung Filiale (Beispiel)', category: 'Filialbedarf', contractPrice: 85.0, listedIn: ['1000', '3000', '4000'], packSize: null },
+  '100011': { text: 'Einkaufskorb Kunststoff (Beispiel)', category: 'Filialbedarf', contractPrice: 12.5, listedIn: ['1000', '3000', '4000'], packSize: null },
+  '100012': { text: 'Warenschild-Halter A4 (Beispiel)', category: 'Filialbedarf', contractPrice: 1.9, listedIn: ['1000', '3000', '4000'], packSize: null },
+  // Existiert im Materialstamm, ist aber gar nicht gelistet (Demo "nicht gelistet")
+  '100008': { text: 'Gartenmöbel-Set (Beispiel)', category: 'Filialbedarf', contractPrice: 349.0, listedIn: [], packSize: null },
+  // --- IT / POS -------------------------------------------------------------
+  // Vertragspreis 920.00 vs. Angebot 1'150.00 -> +25 % Preisabweichung (Warnung)
+  '100003': { text: 'Kassensystem POS Terminal (Beispiel)', category: 'IT/POS', contractPrice: 920.0, listedIn: ['1000', '3000'], packSize: null },
+  // --- Geraete / Neueröffnung ----------------------------------------------
+  '100009': { text: 'Kühlregal Theke (Beispiel)', category: 'Geräte', contractPrice: 4850.0, listedIn: ['1000'], packSize: null },
+  '100010': { text: 'Warensicherungssystem EAS (Beispiel)', category: 'Geräte', contractPrice: 4500.0, listedIn: ['1000'], packSize: null },
+  '100018': { text: 'Tiefkühltruhe 400 L (Beispiel)', category: 'Geräte', contractPrice: 2350.0, listedIn: ['1000', '3000'], packSize: null },
+  // --- Saison ---------------------------------------------------------------
+  // Saisonal gelistet: nur 01.11.–31.12. fuer Werk 1000 (Pruefung gegen Liefertermin)
+  '100007': { text: 'Weihnachtsbaum Echt (Beispiel)', category: 'Saison', contractPrice: 49.0, listedIn: [], seasonal: { plants: ['1000'] }, packSize: null },
+  // --- Dienstleistungen -------------------------------------------------------
+  '100013': { text: 'Reinigung Monatsservice Filiale (Beispiel)', category: 'Dienstleistungen', contractPrice: 480.0, listedIn: ['1000', '3000', '4000'], packSize: null },
+  '100016': { text: 'Notbeleuchtung Wartung (Beispiel)', category: 'Dienstleistungen', contractPrice: 220.0, listedIn: ['1000', '4000'], packSize: null },
+  // --- Druck ------------------------------------------------------------------
+  // Nur in Verpackungseinheiten zu 500 bestellbar (Druckbogen)
+  '100014': { text: 'Prospektdruck A5 Aktion (Beispiel)', category: 'Druck', contractPrice: 0.12, listedIn: ['1000', '3000'], packSize: 500 },
+  // --- Elektro / Handwerk -----------------------------------------------------
+  '100015': { text: 'LED-Panel Deckenleuchte (Beispiel)', category: 'Elektro', contractPrice: 65.0, listedIn: ['1000', '4000'], packSize: null },
+  // --- Lebensmittel (MwSt 2.6 %) ----------------------------------------------
+  '100017': { text: 'Kaffeebohnen Gastro 1 kg (Beispiel)', category: 'Lebensmittel', contractPrice: 18.9, listedIn: ['1000', '3000'], packSize: null, food: true },
+  '200001': { text: 'Gipfeli (Beispiel)', category: 'Lebensmittel', contractPrice: 1.1, listedIn: ['1000', '4000'], packSize: null, food: true },
+  '200002': { text: 'Zopf 500 g (Beispiel)', category: 'Lebensmittel', contractPrice: 4.6, listedIn: ['1000', '4000'], packSize: null, food: true },
+  '200003': { text: 'Sandwich-Platten gemischt (Beispiel)', category: 'Lebensmittel', contractPrice: 18.5, listedIn: ['1000'], packSize: null, food: true },
+};
+
+module.exports = { PLANTS, SUPPLIER_TERMS, APPROVAL_LIMIT, MATERIALS, SUPPLIERS, supplierInfo };

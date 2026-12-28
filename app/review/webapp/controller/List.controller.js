@@ -1,4 +1,9 @@
-sap.ui.define(["sap/ui/core/mvc/Controller", "sap/m/MessageToast"], function (Controller, MessageToast) {
+sap.ui.define([
+  "sap/ui/core/mvc/Controller",
+  "sap/m/MessageToast",
+  "sap/m/MessageBox",
+  "sap/ui/model/json/JSONModel"
+], function (Controller, MessageToast, MessageBox, JSONModel) {
   "use strict";
   // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integriertes
   // Beispiel-Angebot) erzeugen je einen neuen Antrag und rufen danach
@@ -10,6 +15,66 @@ sap.ui.define(["sap/ui/core/mvc/Controller", "sap/m/MessageToast"], function (Co
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
 
   return Controller.extend("scan2po.review.controller.List", {
+
+    onInit: function () {
+      // View-Modell fuer den Listen-Aktions-Button: aktiv nur mit Auswahl
+      this.getView().setModel(new JSONModel({ hasSelection: false }), "view");
+    },
+
+    // Auswahl in der Tabelle -> Button "Bestellung anlegen" aktivieren
+    onSelectionChange: function () {
+      var oTable = this.byId("requestsTable");
+      this.getView().getModel("view").setProperty(
+        "/hasSelection", oTable.getSelectedItems().length > 0);
+    },
+
+    // Listen-Aktion: fuer jeden ausgewaehlten Antrag im Status
+    // "Freigegeben" die Bestellung anlegen (ab Freigabe darf das jeder
+    // Benutzer; poCreatedBy = aktuell gewaehlter Demo-Benutzer). Andere
+    // Status werden uebersprungen. Am Ende erscheint eine Ergebnisliste
+    // pro Antrag: Bestellnummer oder Blockier-Grund.
+    onCreatePoForSelected: function () {
+      var oTable = this.byId("requestsTable");
+      var aContexts = oTable.getSelectedContexts();
+      if (!aContexts.length) { return; }
+      var oModel = this.getView().getModel();
+      var sUserId = this._userId();
+      var aLines = [];
+      var pChain = Promise.resolve();
+      aContexts.forEach(function (oCtx) {
+        var oReq = oCtx.getObject() || {};
+        var sLabel = (oReq.supplierName || "Antrag") + " (" + (oReq.quoteNumber || oReq.ID) + ")";
+        if (oReq.status !== "Freigegeben") {
+          aLines.push("• " + sLabel + ": übersprungen – nicht freigegeben (Status: " + oReq.status + ")");
+          return;
+        }
+        pChain = pChain.then(function () {
+          var oAction = oModel.bindContext("/createPurchaseOrder(...)", oCtx);
+          oAction.setParameter("requestID", oReq.ID);
+          oAction.setParameter("userId", sUserId);
+          return oAction.execute().then(function () {
+            var oRes = {};
+            try { oRes = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Ergebnis optional */ }
+            if (oRes.poNumber) {
+              aLines.push("• " + sLabel + ": Bestellung " + oRes.poNumber + " angelegt");
+            } else {
+              // Server liefert die RETURN-Tabelle auch im Fehlerfall:
+              // erste E-Meldung als Blockier-Grund anzeigen.
+              aLines.push("• " + sLabel + ": nicht angelegt – " + (oRes.message || "Fehler bei der Anlage"));
+            }
+          }).catch(function (e) {
+            aLines.push("• " + sLabel + ": Fehler – " + e.message);
+          });
+        });
+      });
+      var that = this;
+      pChain.then(function () {
+        MessageBox.information(aLines.join("\n"), { title: "Bestellung anlegen – Ergebnis" });
+        oTable.removeSelections(true);
+        that.getView().getModel("view").setProperty("/hasSelection", false);
+        oTable.getBinding("items").refresh();
+      });
+    },
 
     onAfterRendering: function () {
       var that = this;

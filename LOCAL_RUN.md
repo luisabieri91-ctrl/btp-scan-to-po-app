@@ -48,13 +48,14 @@ Hinweise:
 
 ```
 Angebot erfassen ──► Extraktion ──► Prüfen ──► Freigeben ──► Bestellung anlegen
- (Erfasser)          (Mock-DOX)      (Prüfer)   (Freigeber)    (Einkäufer, BAPI)
+ (Erfasser)          (Mock-DOX)      (Prüfer)   (Freigeber)    (jeder Benutzer, BAPI)
 ```
 
 Statuskette des Antrags: `Entwurf → Geprueft → Freigegeben →
 BestellungAngelegt`. Eine Bestellung kann **nur** aus dem Status
-`Freigegeben` und **nur** durch die Rolle Einkäufer angelegt werden — die
-ganze Kette muss vorher durchlaufen sein.
+`Freigegeben` angelegt werden — die Freigabe ist das kontrollierte Gate
+der Kette. Wer sie danach anlegt, ist nicht mehr rollengebunden: **jeder**
+Demo-Benutzer darf den Button drücken; aufgezeichnet wird `poCreatedBy`.
 
 ### Eingangskanäle (alle laufen durch dieselbe Extraktions-Pipeline)
 
@@ -62,7 +63,7 @@ ganze Kette muss vorher durchlaufen sein.
 |---|---|
 | **PDF-Upload** | Angebot als PDF hochladen; Mock-Extraktion füllt Kopf und Positionen. |
 | **Foto** | Papierangebot fotografieren (mehrere Fotos werden serverseitig zu einer PDF gemerged). Foto-Konfidenzen sind pauschal um 0.06 tiefer als bei PDF — Papier ist schwerer lesbar. |
-| **Beispiele** | Fünf eingebaute Beispiel-Angebote (A–E, siehe Abschnitt 3) — ohne Datei sofort durchspielbar. Das Standard-Angebot liegt auch als echte PDF bei: `app/review/webapp/sample/beispielrechnung.pdf` (Angebot ANG-2026-1247, gültig bis 20.01.2027, Liefertermin 15.01.2027, Nettobetrag CHF 6'253.47 + 8.1 % MwSt CHF 506.53 = CHF 6'760.00). |
+| **Beispiele** | Fünf eingebaute Beispiel-Angebote (A–E, siehe Abschnitt 3) — ohne Datei sofort durchspielbar. Das Standard-Angebot liegt auch als echte PDF bei: `app/review/webapp/sample/beispielrechnung.pdf` (Angebot ANG-2026-1247, gültig bis 20.01.2027, Liefertermin 15.01.2027, Nettobetrag CHF 7'067.53 + 8.1 % MwSt CHF 572.47 = CHF 7'640.00). |
 | **E-Mail-Eingang** | Simuliertes Einkaufs-Postfach (View „E-Mail-Eingang") mit drei Mails: MAIL-001 = Beispiel A (Retail Bedarf AG), MAIL-002 = Beispiel E (Bäckerei), MAIL-003 = Newsletter **ohne** Angebot. Import legt einen Antrag mit Quelle `Email` an. Mails ohne Angebot werden mit 400 abgelehnt, ein zweiter Import derselben Mail mit 409 (kein Duplikat). Der Import-Status ist prozesslokal und wird bei Server-Neustart zurückgesetzt (Mock-Verhalten). |
 
 ### Prüfung (Review)
@@ -94,20 +95,68 @@ Die Anlage ist idempotent: ein zweiter Aufruf liefert dieselbe
 Bestellnummer mit einer S-Meldung „bereits angelegt". Die RETURN-Tabelle
 wird im Detail als MessageStrips (E rot, W orange, S grün) angezeigt.
 
+### Buttons im UI (Button-Map)
+
+Jeder Schritt der Kette ist per Klick ausführbar — keine API-Aufrufe nötig.
+Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
+
+**Listen-View (Startseite)**
+
+| Button / Element | Aktiv wenn | Wirkung |
+|---|---|---|
+| Menü „PDF hochladen" → „Eigene PDF wählen…" | immer (Extraktion serverseitig nur für Erfasser) | Neuer Antrag + Extraktion aus der gewählten Datei |
+| Menü „PDF hochladen" → Beispiele A–E | immer (Extraktion serverseitig nur für Erfasser) | Neuer Antrag + Extraktion des Beispiel-Szenarios |
+| „Foto aufnehmen" | immer (Extraktion serverseitig nur für Erfasser) | Kamera/Dateiauswahl, Fotos werden zu einer PDF gemerged |
+| „E-Mail-Eingang" | immer | Wechselt in die Postfach-View |
+| Zeilen-Auswahl (Checkboxen, Mehrfachauswahl) | immer | Markiert Anträge für die Listen-Aktion |
+| „Bestellung anlegen" (Listen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Legt für jeden ausgewählten Antrag im Status `Freigegeben` die Bestellung an (aktueller Demo-Benutzer wird `poCreatedBy`); andere Status werden übersprungen. Danach erscheint eine **Ergebnisliste** pro Antrag: Bestellnummer oder Blockier-Grund (nicht freigegeben / erste RETURN-E-Meldung). Liste wird aktualisiert. |
+| Zeile anklicken | immer | Öffnet die Detail-View |
+
+**Detail-View**
+
+| Button | Aktiv wenn | Wirkung |
+|---|---|---|
+| „Bestätigen" (pro Position, Confidence < 0.80) | Rolle Prüfer | Bestätigt die Position (`confirmItem`); Hinweis-Tooltip erklärt die Rollenbindung |
+| „Als geprueft markieren" | Rolle Prüfer **und** Status `Entwurf` (Hinweis sonst: „Nur Prüfer (USER02), nur im Status Entwurf") | Validierung + Status `Geprueft` |
+| „Freigeben" | Rolle Freigeber **und** Status `Geprueft` (Hinweis sonst: „Nur Freigeber (USER03), nur im Status Geprüft") | Status `Freigegeben` |
+| „Bestellung anlegen" | Status `Freigegeben` — **jeder** Benutzer (Hinweis sonst: „Ab Status Freigegeben verfügbar (jeder Benutzer)") | BAPI-Anlage; RETURN-Tabelle wird als MessageStrips angezeigt |
+
+**Postfach-View (E-Mail-Eingang)**
+
+| Button | Aktiv wenn | Wirkung |
+|---|---|---|
+| „Importieren" (pro Mail mit Angebot) | sichtbar, solange nicht importiert; serverseitig nur Rolle Erfasser | Neuer Antrag aus dem Anhang (Quelle `Email`), danach Wechsel in die Detail-View |
+
 ---
 
 ## 3. Die fünf Beispiele
 
 | # | Beispiel | Inhalt | Erwartetes Ergebnis |
 |---|---|---|---|
-| **A** | Standard-Angebot | Retail Bedarf AG, Filiale Zürich HB (Werk 1000), 6 Positionen: Einkaufswagen 10 × 189.00 (Conf 0.97), Regalelement 12 × 145.00 (0.88), POS-Terminal 2 × 1'150.00 (0.93), Preisschilder-Set 50 × 6.40 (**0.66**), Tragetaschen 500 × 0.85 (**0.74**), Anlieferung 1 × 85.00 (**0.59**). Total **CHF 6'760.00**, 3 Positionen < 0.80. | Nach Bestätigung der 3 tiefen Positionen und der vollen Kette: **Bestellung wird angelegt**. Hinweis: Die RETURN-Tabelle enthält eine W-Meldung (POS-Terminal liegt 25 % über Vertragspreis, siehe Prüfung 220). |
+| **A** | Standard-Angebot | Retail Bedarf AG, Filiale Zürich HB (Werk 1000), 8 Positionen: Einkaufswagen 10 × 189.00 (Conf 0.97), Regalelement 12 × 145.00 (0.88), POS-Terminal 2 × 1'150.00 (0.93), Preisschilder-Set 50 × 6.40 (**0.66**), Tragetaschen 500 × 0.85 (**0.74**), Einkaufskorb 40 × 12.50 (0.92), Warenschild-Halter 200 × 1.90 (0.84), Anlieferung 1 × 85.00 (**0.59**). Total **CHF 7'640.00**, 3 Positionen < 0.80. | Nach Bestätigung der 3 tiefen Positionen und der vollen Kette: **Bestellung wird angelegt**. Hinweis: Die RETURN-Tabelle enthält eine W-Meldung (POS-Terminal liegt 25 % über Vertragspreis, siehe Prüfung 220). |
 | **B** | Angebot mit Problemen | Retail Bedarf AG, Werk 1000, Angebot in **EUR**, Total 5'813.45. Positionen: Einkaufswagen (sauber), Gartenmöbel-Set (nicht gelistet → E 219), „Dekoration nach Absprache" als Freitext ohne Materialnummer (→ E 217), POS-Terminal zu 1'150.00 (+25 % über Vertragspreis → W 220), Tragetaschen 537 Stück (keine 100er-Einheit → E 221). | Anlage scheitert mit 3 E + 2 W. Fehlerhafte Positionen löschen/korrigieren (z. B. Tragetaschen auf 500) und erneut anlegen → **Bestellung wird angelegt**. |
 | **C** | Abgelaufen / Betrieb geschlossen | Retail Bedarf AG, **Werk 2000 Filiale Winterthur (geschlossen)**, Angebot ANG-2026-1250, gültig bis 15.12.2026 (abgelaufen), Total CHF 756.00. | Anlage scheitert mit E 213 (Betrieb geschlossen) + E 214 (Angebot abgelaufen). |
 | **D** | Neueröffnung Filiale | Projektbestellung für die Filiale Zürich HB: Regalelemente, Einkaufswagen, POS-Terminals (zum Vertragspreis 920.00), Kühlregal-Theke 4'850.00, Warensicherung EAS 4'500.00. Total **CHF 24'500.00**. | Kette läuft sauber, Anlage scheitert an E 898 (Freigabe-Limit / Kompetenzordnung) und E 216 (Filial-Budget CHF 8'000). **Keine Bestellung.** |
 | **E** | Lokaler Direktlieferant | Bäckerei Muster AG, 3 Lebensmittel-Positionen (Gipfeli, Zopf, Sandwich-Platten), Total **CHF 381.00**. Liefertermin Dienstag 05.01.2027; Sandwich-Platten fälschlich mit 8.1 % statt 2.6 % MwSt erfasst; eine Position < 0.80. | **Bestellung wird angelegt**, RETURN enthält S + W 224 (Liefertage) + W 225 (MwSt-Satz). Entspricht E-Mail MAIL-002. |
 
-Zusätzlich gibt es einen Samen-Datensatz (Bäckerei-Angebot) in
-`db/data/scan2po-PurchaseRequests.csv`.
+Zusätzlich liegen neun Seed-Anträge in allen Status in `db/data/`
+(`scan2po-PurchaseRequests.csv` + `scan2po-PurchaseRequestItems.csv`,
+21 Positionen). Sie werden beim Deploy in die SQLite-DB geladen und sind
+sofort in der Liste spielbar (Workflow-Felder passend zum Status gefüllt;
+die drei angelegten Bestellungen hätten die Prüfungen aus Abschnitt 5
+bestanden):
+
+| Angebot | Status | Filiale | Lieferant | Quelle | Total CHF | Bestellung |
+|---|---|---|---|---|---|---|
+| ANG-2026-1301 | Entwurf | Zürich HB (1000) | Retail Bedarf AG | PDF | 1'312.00 | – |
+| ANG-2026-1310 | Entwurf | Bern Welle (3000) | Druckerei PrintPlus AG | Foto | 430.00 | – |
+| ANG-2026-0913 | Geprueft | Zürich HB (1000) | Bäckerei Muster AG | E-Mail | 381.00 | – |
+| ANG-2026-0777 | Geprueft | Luzern (4000) | Elektro Steiner AG | PDF | 740.00 | – |
+| ANG-2026-0450 | Freigegeben | Zürich HB (1000) | Reinigung Sauber AG | PDF | 1'440.00 | – |
+| ANG-2026-1305 | Freigegeben | Bern Welle (3000) | Retail Bedarf AG | E-Mail | 2'295.00 | – |
+| ANG-2026-1290 | BestellungAngelegt | Zürich HB (1000) | Retail Bedarf AG | PDF | 2'455.00 | 4500000101 (durch USER04) |
+| ANG-2026-0914 | BestellungAngelegt | Luzern (4000) | Bäckerei Muster AG | E-Mail | 494.00 | 4500000102 (durch USER01) |
+| ANG-2026-1311 | BestellungAngelegt | Bern Welle (3000) | Druckerei PrintPlus AG | Foto | 980.00 | 4500000103 (durch USER03) |
 
 ---
 
@@ -124,7 +173,7 @@ Fehler nur sammeln würde).
 | USER01 | Anna Erfasser | Erfasser | Antrag anlegen, Upload/Foto-Extraktion, E-Mail importieren |
 | USER02 | Peter Prüfer | Prüfer | Positionen < 0.80 bestätigen (`confirmItem`), als geprüft markieren |
 | USER03 | Laura Freigeber | Freigeber | Freigeben |
-| USER04 | Karl Einkäufer | Einkäufer | Bestellung anlegen |
+| USER04 | Karl Einkäufer | Einkäufer | Keine Exklusivrechte mehr — darf wie alle anderen ab `Freigegeben` die Bestellung anlegen |
 
 Regeln (Vier-Augen-Prinzip):
 
@@ -132,7 +181,13 @@ Regeln (Vier-Augen-Prinzip):
    ihn nicht selbst prüfen.
 2. **Prüfer ≠ Freigeber**: Wer geprüft hat (`reviewedBy`), darf nicht
    selbst freigeben.
-3. **Bestellung nur durch Einkäufer** und nur aus Status `Freigegeben`.
+3. **Bestellung anlegen ist ab der Freigabe offen**: Einzige Vorbedingung
+   ist der Status `Freigegeben`. Die **Freigabe ist das kontrollierte
+   Gate** der Kette — bis dahin gelten die Rollen- und Vier-Augen-Regeln
+   strikt. Danach darf **jeder** autorisierte Benutzer die Bestellung
+   anlegen (im Detail-Button wie in der Listen-Aktion); es gibt keine
+   Einkäufer-Exklusivität mehr. Wer angelegt hat, steht in `poCreatedBy`
+   und in der Historie.
 4. Wer welchen Schritt wann ausgeführt hat, steht in den Workflow-Feldern
    (`uploadedBy/At`, `reviewedBy/At`, `releasedBy/At`, `poCreatedBy/At`)
    und wird im Detail unter „Ablauf / Historie" angezeigt. Buttons werden
@@ -154,14 +209,20 @@ unsichtbar.
 ## 5. Ausnahmen / Fehlerszenarien (BAPI-RETURN-Katalog)
 
 Datengetriebene Prüfungen in `srv/mock-po.js` (Funktion `runChecks`) mit
-Mock-Stammdaten in `srv/mock-masterdata.js`. Werke: **1000** Filiale Zürich
-HB (offen, Restbudget CHF 8'000), **2000** Filiale Winterthur
-(geschlossen). Alle zutreffenden Zeilen werden gesammelt; jede E-Zeile
-verhindert die Anlage.
+Mock-Stammdaten in `srv/mock-masterdata.js`: **4 Werke/Filialen** —
+**1000** Filiale Zürich HB (offen, Restbudget CHF 8'000), **2000** Filiale
+Winterthur (geschlossen), **3000** Filiale Bern Welle (offen, CHF 5'000),
+**4000** Filiale Luzern (offen, CHF 3'000) —, **21 Materialien** in den
+Kategorien Filialbedarf, IT/POS, Geräte, Dienstleistungen, Druck, Elektro,
+Lebensmittel und Saison (je mit Listung pro Werk und Vertragspreis) sowie
+**8 Lieferanten** mit eigenen Merkmalen (u. a. gesperrt, EUR-Währung,
+eigener Mindestbestellwert CHF 500, Liefertage Mo/Mi/Fr, Reinigungs-,
+Druck- und Elektro-Handwerkslieferant). Alle zutreffenden Zeilen werden
+gesammelt; jede E-Zeile verhindert die Anlage.
 
 | Nr. | Typ | Auslöser | Meldung (Kurzform) |
 |---|---|---|---|
-| 212 | E | Lieferantenname enthält „gesperrt" | Lieferant ist gesperrt – Bestellung kann nicht angelegt werden |
+| 212 | E | Lieferant im Stammsatz gesperrt (Merkmal `blocked`, Demo-Lieferant „Alte Handels GmbH (gesperrt)"; Fallback-Heuristik: Name enthält „gesperrt") | Lieferant ist gesperrt – Bestellung kann nicht angelegt werden |
 | 213 | E | Werk/Filiale geschlossen (Werk 2000) | Betrieb … ist geschlossen — keine Bestellung möglich |
 | 214 | E | `quoteValidTo` („Gültig bis") liegt in der Vergangenheit | Angebot abgelaufen — neues Angebot anfordern |
 | 215 | E | Gesamtbetrag < CHF 150 (Mindestbestellwert) | Mindestbestellwert des Lieferanten nicht erreicht |
@@ -254,7 +315,7 @@ Ablauflogik bleibt gleich, die Mocks werden durch echte Services ersetzt:
 | `srv/service.js` | Aktions-Logik, Rollenprüfung, `findRequest` (Draft-Fallback) |
 | `srv/mock-dox.js` | Mock der Dokumenten-Extraktion (5 Beispiel-Varianten) |
 | `srv/mock-po.js` | BAPI-Simulation inkl. RETURN-Ausnahmen-Katalog |
-| `srv/mock-masterdata.js` | Mock-Stammdaten: Filialen, Materialien, Listung, Vertragspreise, Limiten |
+| `srv/mock-masterdata.js` | Mock-Stammdaten: 4 Filialen/Budgets, 21 Materialien (Listung, Vertragspreise, Verpackungseinheiten, Saison), 8 Lieferanten mit Merkmalen, Limiten |
 | `srv/mock-mail.js` | Mock-Postfach (3 Fixture-Mails, Import-Status) |
 | `app/review/webapp/` | SAPUI5-App (Listen-, Detail- und Postfach-View) |
 | `app/review/webapp/sample/beispielrechnung.pdf` | Beispiel-Angebot A als PDF |

@@ -16,7 +16,7 @@
       </Select>
     </headerContent>
     <MessageStrip type="Information" showIcon="true" class="sapUiSmallMargin"
-      text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (Karl, USER04). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
+      text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (ab Status Freigegeben durch jeden Benutzer). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
     <HBox fitContainer="true">
       <!-- Links: Original-Beleg. Bei Foto-Eingang ist das die gemergte PDF. -->
       <VBox width="40%" class="sapUiSmallMargin">
@@ -66,6 +66,8 @@
                     state="{= ${confidence} &lt; 0.8 ? 'Warning' : 'Success'}"/>
                   <Button text="Bestätigen" icon="sap-icon://accept" type="Attention"
                     press=".onConfirmItem"
+                    tooltip="Nur Prüfer (USER02) kann Positionen bestätigen"
+                    enabled="{= ${session>/currentRole} === 'Pruefer'}"
                     visible="{= ${confidence} &lt; 0.8 &amp;&amp; ${confirmed} !== true}"/>
                   <ObjectStatus text="Bestätigt" state="Success" icon="sap-icon://accept"
                     visible="{= ${confidence} &lt; 0.8 &amp;&amp; ${confirmed} === true}"/>
@@ -76,12 +78,24 @@
         </Table>
         <VBox id="bapiMessages" class="sapUiSmallMarginTop"/>
         <HBox class="sapUiSmallMarginTop">
-          <Button text="Als geprueft markieren" press=".onMarkReviewed"
-            enabled="{= ${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf'}"/>
-          <Button text="Freigeben" press=".onRelease" type="Emphasized"
-            enabled="{= ${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft'}"/>
-          <Button text="Bestellung anlegen (BAPI, Mock)" press=".onCreatePO" type="Accept"
-            enabled="{= ${session>/currentRole} === 'Einkaeufer' &amp;&amp; ${status} === 'Freigegeben'}"/>
+          <VBox class="sapUiSmallMarginEnd">
+            <Button text="Als geprueft markieren" press=".onMarkReviewed"
+              enabled="{= ${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf'}"/>
+            <Text text="Nur Prüfer (USER02), nur im Status Entwurf"
+              visible="{= !(${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf')}"/>
+          </VBox>
+          <VBox class="sapUiSmallMarginEnd">
+            <Button text="Freigeben" press=".onRelease" type="Emphasized"
+              enabled="{= ${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft'}"/>
+            <Text text="Nur Freigeber (USER03), nur im Status Geprüft"
+              visible="{= !(${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft')}"/>
+          </VBox>
+          <VBox>
+            <Button text="Bestellung anlegen" press=".onCreatePO" type="Accept"
+              enabled="{= ${status} === 'Freigegeben'}"/>
+            <Text text="Ab Status Freigegeben verfügbar (jeder Benutzer)"
+              visible="{= ${status} !== 'Freigegeben'}"/>
+          </VBox>
         </HBox>
         <Title text="Ablauf / Historie" level="H3" class="sapUiMediumMarginTop"/>
         <f:SimpleForm editable="false" layout="ResponsiveGridLayout">
@@ -93,7 +107,7 @@
           <HBox><Text text="{path: 'reviewedBy', formatter: '.fmtUser'}"/><Text text="{path: 'reviewedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
           <Label text="Freigegeben (Freigeber)"/>
           <HBox><Text text="{path: 'releasedBy', formatter: '.fmtUser'}"/><Text text="{path: 'releasedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
-          <Label text="Bestellung angelegt (Einkäufer)"/>
+          <Label text="Bestellung angelegt (durch)"/>
           <HBox><Text text="{path: 'poCreatedBy', formatter: '.fmtUser'}"/><Text text="{path: 'poCreatedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
         </f:SimpleForm>
       </VBox>

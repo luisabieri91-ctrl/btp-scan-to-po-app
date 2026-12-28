@@ -7,7 +7,7 @@
  * Keine echten Firmendaten – alles Beispieldaten.
  *
  * Varianten:
- *  - 'retail' : Angebot der Retail Bedarf AG (6 Positionen, CHF 6'760.00) –
+ *  - 'retail' : Angebot der Retail Bedarf AG (8 Positionen, CHF 7'640.00) –
  *               identisch fuer PDF-Upload, Foto und E-Mail-Import (MAIL-001).
  *  - 'bakery' : kleineres Angebot der Baeckerei Muster AG (3 Positionen,
  *               CHF 464.00) – nur per E-Mail-Import (MAIL-002).
@@ -19,7 +19,7 @@
  *
  * Konfidenzen stehen nur auf Positionsebene zur Verfuegung (der DOX-Mock
  * liefert keine feldbezogenen Konfidenzen fuer die Kopfdaten). In der
- * Retail-Variante liegen drei der sechs Positionen unter 0.80 und muessen
+ * Retail-Variante liegen drei der acht Positionen unter 0.80 und muessen
  * vom Pruefer einzeln bestaetigt werden.
  */
 module.exports = {
@@ -164,7 +164,7 @@ module.exports = {
         currency: 'CHF',
         deliveryDate: '2027-01-15',
         paymentTerms: '30 Tage netto, 2 % Skonto innert 10 Tagen',
-        totalAmount: 6760.0,
+        totalAmount: 7640.0,
       },
       items: [
         item('100001', 'Einkaufswagen 145 L (Beispiel)', 'FILIALBEDARF', 10, 189.0, 0.97),
@@ -172,6 +172,8 @@ module.exports = {
         item('100003', 'Kassensystem POS Terminal (Beispiel)', 'FILIALBEDARF', 2, 1150.0, 0.93),
         item('100004', 'Preisschilder-Set (Beispiel)', 'FILIALBEDARF', 50, 6.4, 0.66), // < 0.80
         item('100005', 'Tragetaschen Papier gross (Beispiel)', 'FILIALBEDARF', 500, 0.85, 0.74), // < 0.80
+        item('100011', 'Einkaufskorb Kunststoff (Beispiel)', 'FILIALBEDARF', 40, 12.5, 0.92),
+        item('100012', 'Warenschild-Halter A4 (Beispiel)', 'FILIALBEDARF', 200, 1.9, 0.84),
         item('100006', 'Anlieferung Filiale (Beispiel)', 'FILIALBEDARF', 1, 85.0, 0.59), // < 0.80
       ],
       pages,

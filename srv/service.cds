@@ -70,7 +70,9 @@ service ScanToPoService {
   /** Status Geprueft -> Freigegeben. Nur Rolle Freigeber, Pruefer != Freigeber. */
   action release(requestID : UUID, userId : String) returns String;
 
-  /** Bestellung anlegen (Mock gegen BAPI_PO_CREATE1). Nur Rolle Einkaeufer,
-      nur nach Freigabe. Idempotent. Liefert die BAPI-RETURN-Tabelle mit. */
+  /** Bestellung anlegen (Mock gegen BAPI_PO_CREATE1). Einzige Vorbedingung
+      ist der Status Freigegeben – die Freigabe ist das kontrollierte Gate,
+      danach darf jeder Demo-Benutzer anlegen (poCreatedBy protokolliert,
+      wer es war). Idempotent. Liefert die BAPI-RETURN-Tabelle mit. */
   action createPurchaseOrder(requestID : UUID, userId : String) returns PoCreateResult;
 }

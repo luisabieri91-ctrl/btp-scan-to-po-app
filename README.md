@@ -2,10 +2,11 @@
 
 Filialen einer Schweizer Retail-Kette bestellen Filialbedarf: Das
 **Angebot** des Lieferanten kommt per **PDF-Upload, Foto oder E-Mail**
-herein, die Felder werden extrahiert, in einer Vier-Rollen-Kette
-(Erfasser → Prüfer → Freigeber → Einkäufer) geprüft und freigegeben und
+herein, die Felder werden extrahiert, in einer Vier-Augen-Kette
+(Erfasser → Prüfer → Freigeber) geprüft und freigegeben und
 daraus per BAPI-Simulation (`BAPI_PO_CREATE1`) eine SAP-Bestellung
-angelegt. Fünf eingebaute Beispiele (Standard, Probleme, abgelaufen/
+angelegt — ab der Freigabe durch jeden Benutzer, die Freigabe ist das
+kontrollierte Gate. Fünf eingebaute Beispiele (Standard, Probleme, abgelaufen/
 geschlossen, Neueröffnung, Bäckerei) und ein 15-teiliger
 Ausnahme-Katalog (Listung, Saison, Budget, Kompetenzordnung, MwSt …)
 sind inklusive. Details: `LOCAL_RUN.md`.
@@ -25,7 +26,7 @@ srv/service.cds          OData-V4-Service + Actions (upload/confirm/mark/release
 srv/service.js           Validierung, Statusfluss, Funktionstrennung (4 Rollen), Idempotenz
 srv/mock-dox.js          Mock fuer Document Information Extraction (5 Beispiel-Varianten)
 srv/mock-po.js           BAPI_PO_CREATE1-Simulation mit RETURN-Tabelle + Ausnahme-Katalog
-srv/mock-masterdata.js   Mock-Stammdaten: Filialen/Budgets, Materialien, Listungen, Vertragspreise
+srv/mock-masterdata.js   Mock-Stammdaten: 4 Filialen/Budgets, 21 Materialien (Listungen, Vertragspreise), 8 Lieferanten mit Merkmalen
 srv/mock-mail.js         Simuliertes Einkaufs-Postfach (3 Mails, 2 Angebote + Newsletter)
 app/review/webapp/       Fiori-Review-UI: Liste, Detail (Bearbeitung, Historie, RETURN), E-Mail-Eingang
 examples/                Beispiel-Payload, wie ihn der Mock ans S/4-API senden wuerde
@@ -37,7 +38,7 @@ mta.yaml                 Deployment-Platzhalter fuer BTP Trial (CF)
 
 ```bash
 npm install
-npx cds deploy --to sqlite:db.sqlite   # inkl. db/data Beispielzeile
+npx cds deploy --to sqlite:db.sqlite   # inkl. db/data Seed-Daten (9 Anträge in allen Status)
 npm start                              # http://localhost:4004
 ```
 
@@ -60,7 +61,8 @@ curl -X POST localhost:4004/odata/v4/scan-to-po/uploadAndExtract \
 curl -X POST localhost:4004/odata/v4/scan-to-po/importEmail \
   -H 'Content-Type: application/json' -d '{"emailId":"MAIL-001","userId":"USER01"}'
 # 3) Kette mit Funktionstrennung: Positionen < 0.80 Konfidenz bestaetigen (Pruefer),
-#    dann Pruefen (Pruefer) -> Freigeben (Freigeber) -> PO anlegen (Einkaeufer)
+#    dann Pruefen (Pruefer) -> Freigeben (Freigeber) -> PO anlegen (ab Freigegeben
+#    durch JEDEN Benutzer, hier z. B. USER04; poCreatedBy protokolliert den Klick)
 curl -X POST localhost:4004/odata/v4/scan-to-po/confirmItem \
   -H 'Content-Type: application/json' -d '{"requestID":"<ID>","itemID":"<ITEM-ID>","userId":"USER02"}'
 curl -X POST localhost:4004/odata/v4/scan-to-po/markReviewed  -d '{"requestID":"<ID>","userId":"USER02"}' -H 'Content-Type: application/json'

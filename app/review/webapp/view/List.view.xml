@@ -20,6 +20,9 @@
         <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
       </Select>
       <Button text="E-Mail-Eingang" icon="sap-icon://inbox" press=".onInboxPress"/>
+      <Button text="Bestellung anlegen" icon="sap-icon://sales-order" type="Emphasized"
+        press=".onCreatePoForSelected" enabled="{view>/hasSelection}"
+        tooltip="Bestellung für alle ausgewählten Anträge im Status Freigegeben anlegen"/>
       <Button text="Foto aufnehmen" icon="sap-icon://camera" type="Emphasized" press=".onPhotoPress"/>
       <MenuButton text="PDF hochladen" icon="sap-icon://upload">
         <menu>
@@ -36,7 +39,8 @@
     </headerContent>
     <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
     <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
-    <Table items="{/PurchaseRequests}" headerText="PurchaseRequests">
+    <Table id="requestsTable" items="{/PurchaseRequests}" headerText="PurchaseRequests"
+      mode="MultiSelect" selectionChange=".onSelectionChange">
       <columns>
         <Column><Text text="Lieferant"/></Column>
         <Column><Text text="Filiale"/></Column>

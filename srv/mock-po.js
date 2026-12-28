@@ -10,7 +10,8 @@
  * angelegt werden); Typ 'W' warnt nur, die Bestellung wird angelegt.
  *
  * Retail-Szenario: Werk = Filiale (1000 Zürich HB offen, 2000 Winterthur
- * geschlossen), Lagerort 0001, Einkaeufergruppe F01 (Filialbedarf).
+ * geschlossen, 3000 Bern Welle, 4000 Luzern), Lagerort 0001,
+ * Einkaeufergruppe F01 (Filialbedarf).
  */
 const md = require('./mock-masterdata');
 
@@ -58,6 +59,7 @@ function runChecks(request, items) {
 
   const plant = request.plant || '1000';
   const plantInfo = md.PLANTS[plant];
+  const supplier = md.supplierInfo(request.supplierName);
   const total = items.reduce((s, i) => s + Number(i.quantity) * Number(i.unitPrice), 0);
 
   // --- Kopf-Pruefungen ------------------------------------------------------
@@ -67,26 +69,30 @@ function runChecks(request, items) {
   // 2) Angebot abgelaufen ("Gültig bis" in der Vergangenheit)
   if (request.quoteValidTo && new Date(request.quoteValidTo) < new Date(new Date().toDateString()))
     E('214', `Angebot abgelaufen (gültig bis ${fmtDate(request.quoteValidTo)}) — neues Angebot anfordern`);
-  // 3) Lieferant gesperrt
-  if (/gesperrt/i.test(request.supplierName || ''))
+  // 3) Lieferant gesperrt (Stammsatz-Merkmal oder Namens-Heuristik)
+  if (supplier.blocked)
     E('212', 'Lieferant ist gesperrt – Bestellung kann nicht angelegt werden (Mock-Prüfung)');
   // 4) Freigabe-Limit ueberschritten (Kompetenzordnung)
   if (total > md.APPROVAL_LIMIT)
     E('898', `Gesamtbetrag ${chf(total)} überschreitet das Freigabe-Limit von ${chf(md.APPROVAL_LIMIT)} — Freigabe durch Leiter Einkauf erforderlich (Kompetenzordnung)`);
-  // 5) Mindestbestellwert nicht erreicht
-  if (total < md.SUPPLIER_TERMS.minOrderValue)
-    E('215', `Mindestbestellwert des Lieferanten nicht erreicht (Mindestbestellwert ${chf(md.SUPPLIER_TERMS.minOrderValue)}, Gesamtbetrag ${chf(total)})`);
+  // 5) Mindestbestellwert nicht erreicht (lieferantenspezifisch, sonst global)
+  const minOrder = supplier.minOrderValue != null ? supplier.minOrderValue : md.SUPPLIER_TERMS.minOrderValue;
+  if (total < minOrder)
+    E('215', `Mindestbestellwert des Lieferanten nicht erreicht (Mindestbestellwert ${chf(minOrder)}, Gesamtbetrag ${chf(total)})`);
   // 6) Filial-Budget ueberschritten
   if (plantInfo && total > plantInfo.budgetRemaining)
     E('216', `Budget der Filiale überschritten (Restbudget ${chf(plantInfo.budgetRemaining)}, Bestellbetrag ${chf(total)})`);
   // 15) Fremdwaehrung: Angebot nicht in CHF -> nur Warnung
   if (request.currency && request.currency !== 'CHF')
     W('223', `Angebot in ${request.currency} — Bestellung erfolgt in CHF, Kurs prüfen`);
-  // 13) Liefertage des lokalen Lieferanten (Baeckerei: nur Mo/Mi/Fr) -> Warnung
-  if (/Bäckerei/i.test(request.supplierName || '') && request.deliveryDate) {
+  // 13) Liefertage des Lieferanten (Stammsatz, z. B. Baeckerei: nur Mo/Mi/Fr) -> Warnung
+  if (supplier.deliveryDays && request.deliveryDate) {
     const wd = new Date(request.deliveryDate).getUTCDay(); // 1=Mo, 3=Mi, 5=Fr
-    if (![1, 3, 5].includes(wd))
-      W('224', 'Lieferant liefert nur Mo/Mi/Fr — Liefertermin prüfen');
+    if (!supplier.deliveryDays.includes(wd)) {
+      const dayNames = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa', 0: 'So' };
+      const daysText = supplier.deliveryDays.map((d) => dayNames[d]).join('/');
+      W('224', `Lieferant liefert nur ${daysText} — Liefertermin prüfen`);
+    }
   }
 
   // --- Positions-Pruefungen -------------------------------------------------

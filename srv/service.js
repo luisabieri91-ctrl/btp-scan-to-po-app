@@ -8,8 +8,11 @@ const mailMock = require('./mock-mail');
 // Die App laeuft mit Mocked Auth, es gibt also keine echten SAP-Benutzer.
 // Stattdessen waehlt das UI einen von vier Demo-Benutzern; seine ID wird als
 // Aktions-Parameter `userId` mitgegeben und hier serverseitig gegen die Rolle
-// geprueft. Ablauf (Vier-Augen-Prinzip): Erfassen -> Pruefen -> Freigeben ->
-// Bestellung anlegen, jeder Schritt durch eine andere Rolle/Person.
+// geprueft. Ablauf (Vier-Augen-Prinzip): Erfassen -> Pruefen -> Freigeben,
+// jeder dieser Schritte durch eine andere Rolle/Person. Die Freigabe ist
+// das kontrollierte Gate der Kette: danach darf JEDER Demo-Benutzer die
+// Bestellung anlegen (keine Einkäufer-Exklusivität) – poCreatedBy
+// protokolliert, wer es war.
 const DEMO_USERS = {
   USER01: { name: 'Anna Erfasser', role: 'Erfasser' },
   USER02: { name: 'Peter Prüfer', role: 'Pruefer' },
@@ -210,11 +213,17 @@ module.exports = cds.service.impl(async function () {
   });
 
   // --- F9/F10/F11: PO anlegen per BAPI_PO_CREATE1 (Mock, idempotent) --------
-  // Nur Rolle Einkaeufer und nur nach Freigabe. Antwort enthaelt die
-  // komplette BAPI-RETURN-Tabelle (auch im Fehlerfall, Status -> Fehler).
+  // Einzige Vorbedingung: Status "Freigegeben". Die Freigabe ist das
+  // kontrollierte Gate; danach darf jeder Demo-Benutzer die Bestellung
+  // anlegen (keine Rollenprüfung mehr) – aufgezeichnet wird poCreatedBy.
+  // Antwort enthaelt die komplette BAPI-RETURN-Tabelle (auch im Fehlerfall,
+  // Status bleibt dann "Freigegeben").
   this.on('createPurchaseOrder', async (req) => {
     const { requestID, userId } = req.data;
-    const user = requireRole(req, userId, 'Einkaeufer', 'Bestellung anlegen');
+    const user = resolveUser(userId);
+    if (!user) {
+      req.reject(403, `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`);
+    }
     const { request, header, items: itemsEntity } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
     if (request.poNumber) // F11 Idempotenz
@@ -228,7 +237,7 @@ module.exports = cds.service.impl(async function () {
       };
     if (request.status !== 'Freigegeben')
       return req.error(400, `Bestellung kann erst nach der Freigabe angelegt werden (aktueller Status: ${request.status}). ` +
-        'Ablauf: Erfassen → Prüfen → Freigeben → Bestellung anlegen.');
+        'Ablauf: Erfassen → Prüfen → Freigeben → Bestellung anlegen (ab Freigegeben durch jeden Benutzer).');
     const items = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
     const result = poMock.create(request, items);
     if (!result.ok) {
