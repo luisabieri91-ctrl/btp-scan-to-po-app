@@ -160,6 +160,47 @@ Hinweistexten sowie die Ablauf-Historie als eigene Karte.
 
 ---
 
+### Fix-Runde (Freestyle-UI): Detail-Navigation, Suchhilfe, Nummern-Spalten, NEU-Markierung, Donut-Legende
+
+- **Detail-Ansicht lud nicht (Regression):** In der Detail-View stand die
+  Summenzeile als nacktes `footer`-Element **innerhalb** der Positionen-Tabelle.
+  `sap.m.Table` hat keine `footer`-Aggregation; der XML-Parser löste das Element
+  als Control `sap.m.footer` auf → Modul `sap/m/footer.js` existiert nicht (404)
+  → die gesamte Detail-View schlug beim Laden fehl, der Zeilen-Klick wirkte tot
+  (Fehlerdialog u. a. auch in der Postfach-View sichtbar). **Fix:** Die
+  Summen-Toolbar steht jetzt als eigenes `OverflowToolbar`-Element **unterhalb**
+  der Tabelle in derselben Karte. Merksatz: In XML-Views nie Aggregations-Namen
+  als freie Elemente verwenden, die es am Control nicht gibt.
+- **Suchhilfe (Lieferant/Filiale) öffnete nicht:** Die SelectDialogs wurden
+  vorher erst im `valueHelpRequest`-Handler lazy erzeugt und im selben Tick
+  geöffnet – mit Items-Bindung auf das `vh`-Modell, dessen Daten zu dem
+  Zeitpunkt oft noch nicht geladen waren (Befüllung nur asynchron über
+  `updateFinished` der Tabelle). **Fix:** Dialoge werden in `onInit` angelegt,
+  als Dependents registriert, bekommen das `vh`-Modell explizit gesetzt, und
+  `_openValueHelp` lädt die Werteliste bei Bedarf erst nach und öffnet dann.
+  Die Suchhilfe zeigt Lieferanten mit Kreditor-Nr. (z. B. „Kreditor 100001")
+  und Filialen mit Werksnummer; beide Dialoge haben ein Suchfeld.
+- **Neue Spalten Lieferantennr. / Filialnr.:** Die Liste zeigt jetzt die
+  Lieferantennummer (`supplierId`) und die Filialnummer (`plant`) als eigene
+  Spalten vor dem jeweiligen Namen. Die acht Lieferanten des
+  (Mock-)Lieferantenstamms haben Kreditor-Nummern 100001–100008
+  (`srv/mock-masterdata.js`); Seed-Anträge und neue Extraktionen führen die
+  Nummer mit (Anreicherung in `doExtract` über `supplierIdFor`).
+- **NEU-Markierung:** Anträge, die über einen Eingangskanal entstehen
+  (PDF-Upload, Foto, Beispiel, E-Mail-Import), bekommen serverseitig
+  `isNew = true` und zeigen in der Liste ein „NEU"-Badge neben dem
+  Lieferanten. Beim Öffnen der Detailansicht ruft diese die Aktion
+  `markSeen` auf und löscht die Markierung. Seed-Anträge haben kein `isNew`
+  und zeigen kein Badge. Das Badge übersteht einen Listen-Refresh, weil es
+  auf dem gespeicherten Feld basiert.
+- **Donut-Legende abgeschnitten:** Die Legende des InteractiveDonutChart
+  zeigte das lange Format („% · CHF 9'382.45 · 3 Belege") und wurde am
+  rechten Kartenrand abgeschnitten; die Karte wirkte leer. **Fix:** Kurzes
+  Legenden-Format „% · CHF 9'382" (ganze Franken, keine Beleg-Anzahl),
+  feste grosszügige Chart-Breite (27 rem) und zentrierte, kompaktere Karte.
+
+---
+
 ## 3. Die fünf Beispiele
 
 | # | Beispiel | Inhalt | Erwartetes Ergebnis |

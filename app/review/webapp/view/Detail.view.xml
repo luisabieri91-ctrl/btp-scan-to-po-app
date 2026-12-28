@@ -129,14 +129,18 @@
               </cells>
             </ColumnListItem>
           </items>
-          <footer>
-            <OverflowToolbar>
-              <Title text="Gesamt" level="H4"/>
-              <ToolbarSpacer/>
-              <Text text="{detail>/itemsTotalText}" class="detailTotalValue"/>
-            </OverflowToolbar>
-          </footer>
         </Table>
+        <!-- Summenzeile als eigene Toolbar UNTERHALB der Tabelle.
+             Achtung: sap.m.Table hat KEINE footer-Aggregation. Ein nacktes
+             footer-Element im sap.m-Namespace wird vom XML-Parser als
+             Control "sap.m.footer" aufgeloest -> Modul sap/m/footer.js
+             existiert nicht (404) und die GESAMTE Detail-View laedt nicht
+             (Regression der Design-Runde, behoben). -->
+        <OverflowToolbar>
+          <Title text="Gesamt" level="H4"/>
+          <ToolbarSpacer/>
+          <Text text="{detail>/itemsTotalText}" class="detailTotalValue"/>
+        </OverflowToolbar>
       </VBox>
 
       <!-- Aktionen -->

@@ -33,14 +33,14 @@ const APPROVAL_LIMIT = 10000.0; // Freigabe-Limit: darueber keine Anlage (CHF)
  * auch ohne exakten Stammsatz gleich reagieren.
  */
 const SUPPLIERS = {
-  'Retail Bedarf AG (Beispiel)': { category: 'Filialbedarf', currency: 'CHF' },
-  'Bäckerei Muster AG (Beispiel)': { category: 'Lebensmittel / Direktlieferant', deliveryDays: [1, 3, 5] },
-  'Reinigung Sauber AG (Beispiel)': { category: 'Dienstleistung (Reinigung)' },
-  'Druckerei PrintPlus AG (Beispiel)': { category: 'Dienstleistung (Druck)' },
-  'Elektro Steiner AG (Beispiel)': { category: 'Handwerk (Elektro / Reparatur)' },
-  'Euro Office Supplies GmbH (Beispiel)': { category: 'Bürobedarf (EU)', currency: 'EUR' },
-  'Kleinbedarf Mini AG (Beispiel)': { category: 'Filialbedarf', minOrderValue: 500.0 },
-  'Alte Handels GmbH (gesperrt) (Beispiel)': { category: '—', blocked: true },
+  'Retail Bedarf AG (Beispiel)': { id: '100001', category: 'Filialbedarf', currency: 'CHF' },
+  'Bäckerei Muster AG (Beispiel)': { id: '100002', category: 'Lebensmittel / Direktlieferant', deliveryDays: [1, 3, 5] },
+  'Reinigung Sauber AG (Beispiel)': { id: '100003', category: 'Dienstleistung (Reinigung)' },
+  'Druckerei PrintPlus AG (Beispiel)': { id: '100004', category: 'Dienstleistung (Druck)' },
+  'Elektro Steiner AG (Beispiel)': { id: '100005', category: 'Handwerk (Elektro / Reparatur)' },
+  'Euro Office Supplies GmbH (Beispiel)': { id: '100006', category: 'Bürobedarf (EU)', currency: 'EUR' },
+  'Kleinbedarf Mini AG (Beispiel)': { id: '100007', category: 'Filialbedarf', minOrderValue: 500.0 },
+  'Alte Handels GmbH (gesperrt) (Beispiel)': { id: '100008', category: '—', blocked: true },
 };
 
 function supplierInfo(name) {
@@ -49,6 +49,12 @@ function supplierInfo(name) {
   if (/gesperrt/i.test(name || '')) info.blocked = true;
   if (/Bäckerei/i.test(name || '')) info.deliveryDays = [1, 3, 5];
   return info;
+}
+
+/** Lieferantennummer (Kreditor-Nr.) zum Lieferantennamen, sonst null. */
+function supplierIdFor(name) {
+  const info = name && SUPPLIERS[name];
+  return info && info.id ? info.id : null;
 }
 
 const MATERIALS = {
@@ -88,4 +94,4 @@ const MATERIALS = {
   '200003': { text: 'Sandwich-Platten gemischt (Beispiel)', category: 'Lebensmittel', contractPrice: 18.5, listedIn: ['1000'], packSize: null, food: true },
 };
 
-module.exports = { PLANTS, SUPPLIER_TERMS, APPROVAL_LIMIT, MATERIALS, SUPPLIERS, supplierInfo };
+module.exports = { PLANTS, SUPPLIER_TERMS, APPROVAL_LIMIT, MATERIALS, SUPPLIERS, supplierInfo, supplierIdFor };

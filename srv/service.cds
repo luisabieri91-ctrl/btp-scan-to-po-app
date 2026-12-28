@@ -75,4 +75,11 @@ service ScanToPoService {
       danach darf jeder Demo-Benutzer anlegen (poCreatedBy protokolliert,
       wer es war). Idempotent. Liefert die BAPI-RETURN-Tabelle mit. */
   action createPurchaseOrder(requestID : UUID, userId : String) returns PoCreateResult;
+
+  /**
+   * NEU-Markierung loeschen: Die Detailansicht ruft diese Aktion beim
+   * Oeffnen eines Antrags auf; danach zeigt die Liste das NEU-Badge fuer
+   * diesen Antrag nicht mehr. Keine Rollenpruefung (reine Lesebestaetigung).
+   */
+  action markSeen(requestID : UUID) returns String;
 }

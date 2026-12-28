@@ -57,6 +57,14 @@ sap.ui.define([
       this.getView().bindElement(sPath);
       var oBox = this.byId("bapiMessages");
       if (oBox) { oBox.destroyItems(); }
+      // NEU-Markierung loeschen: der Antrag gilt ab dem Oeffnen der
+      // Detailansicht als gesehen; die Liste zeigt das Badge danach
+      // nicht mehr (Server setzt isNew zurueck, idempotent).
+      if (oArgs.ID) {
+        var oSeen = this.getView().getModel().bindContext("/markSeen(...)");
+        oSeen.setParameter("requestID", oArgs.ID);
+        oSeen.execute().catch(function () { /* Markierung ist Anzeige, kein Blocker */ });
+      }
     },
 
     // --- Formatter fuer die Ablauf-/Historie-Anzeige -----------------------

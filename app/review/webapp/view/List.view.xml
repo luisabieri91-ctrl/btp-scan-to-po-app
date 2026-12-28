@@ -44,7 +44,7 @@
           change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
           tooltip="Lieferant: tippen für Vorschläge oder Suchhilfe öffnen">
           <suggestionItems>
-            <core:Item key="{vh>name}" text="{vh>name}"/>
+            <core:ListItem key="{vh>name}" text="{vh>name}" additionalText="{vh>id}"/>
           </suggestionItems>
         </Input>
         <Label text="Status"/>
@@ -97,7 +97,7 @@
             press=".onResetStatusFilter"
             tooltip="Status-Filter des Visual Filters zuruecksetzen"/>
         </HBox>
-        <HBox alignItems="Center" class="alpVfBody">
+        <HBox alignItems="Center" justifyContent="Center" wrap="Wrap" class="alpVfBody">
           <micro:InteractiveDonutChart id="statusDonut" displayedSegments="5"
             selectionChanged=".onDonutSelectionChanged" class="alpDonutChart"/>
           <Text id="donutEmpty" text="Keine Daten vorhanden" visible="false" class="alpDonutEmpty"/>
@@ -138,7 +138,9 @@
           </OverflowToolbar>
         </headerToolbar>
         <columns>
+          <Column><Text text="Lieferantennr."/></Column>
           <Column><Text text="Lieferant"/></Column>
+          <Column><Text text="Filialnr."/></Column>
           <Column><Text text="Filiale"/></Column>
           <Column hAlign="End"><Text text="Betrag"/></Column>
           <Column><Text text="Status"/></Column>
@@ -148,7 +150,16 @@
         <items>
           <ColumnListItem type="Navigation">
             <cells>
-              <Text text="{supplierName}"/>
+              <Text text="{supplierId}"/>
+              <HBox alignItems="Center">
+                <Text text="{supplierName}"/>
+                <!-- NEU-Markierung: gesetzt bei Anlage ueber Upload /
+                     E-Mail-Import (isNew), geloescht beim Oeffnen der
+                     Detailansicht. Seed-Daten haben kein isNew -> kein Badge. -->
+                <ObjectStatus text="NEU" icon="sap-icon://new" state="Information"
+                  visible="{isNew}" class="sapUiSmallMarginBegin"/>
+              </HBox>
+              <Text text="{plant}"/>
               <Text text="{storeName}"/>
               <ObjectNumber
                 number="{path: 'totalAmount', formatter: '.fmtAmount'}"

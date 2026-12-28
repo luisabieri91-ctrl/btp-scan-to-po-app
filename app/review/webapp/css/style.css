@@ -19,16 +19,20 @@
 
 /* --- Visual Filter (InteractiveDonutChart im Karten-Layout) --- */
 .alpVfCard {
-  padding: 1rem 1.25rem 1.125rem;
+  padding: 0.875rem 1.25rem 1rem;
 }
 .alpCardHead {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.25rem;
 }
+/* Donut + Legende als eine zentrierte, kompakte Gruppe; die feste,
+   grosszuegige Chart-Breite gibt der eingebauten Legende genug Platz,
+   damit ihre Werte nicht am rechten Kartenrand abgeschnitten werden. */
 .alpVfBody {
-  min-height: 10rem;
+  min-height: 8.5rem;
 }
 .alpDonutChart {
-  min-width: 17rem;
+  width: 27rem;
+  max-width: 100%;
 }
 .alpDonutEmpty {
   color: #5b738b;

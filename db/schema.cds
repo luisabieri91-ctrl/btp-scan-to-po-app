@@ -37,6 +37,10 @@ entity PurchaseRequests : cuid, managed {
   poCreatedAt    : DateTime;
   poNumber       : String(10);            // nach Mock-/Echtanlage zurueckgeschrieben
   poError        : String(500);           // Return-Nachricht des PO-Service
+  isNew          : Boolean default false; // NEU-Markierung in der Liste: wird bei
+                                          // Anlage ueber einen Eingangskanal (Upload,
+                                          // Foto, E-Mail-Import) gesetzt und beim
+                                          // Oeffnen der Detailansicht geloescht
   sourceFileName : String(200);           // Original-PDF bzw. erstes Foto (Anhang spaeter als Media)
   sourceType     : String(10) enum { PDF; Photo; Email }; // Eingangskanal (F1 / F1a / E-Mail)
   pageCount      : Integer;               // PDF-Seiten bzw. Anzahl Fotos vor dem Merge (F1b/F2a)

@@ -51,6 +51,20 @@ sap.ui.define([
         this._refreshAnalytics();
       }, this);
       this._applySort();
+      // Suchhilfe-Dialoge SOFORT anlegen und als Dependents registrieren.
+      // Vorher wurden sie erst im valueHelpRequest-Handler lazy erzeugt und
+      // im selben Tick geoeffnet – mit einer Items-Bindung, deren Daten
+      // (vh-Modell) zu dem Zeitpunkt oft noch gar nicht geladen waren;
+      // der Dialog kam dann leer bzw. gar nicht hoch. Jetzt: Dialoge
+      // existieren ab onInit, das vh-Modell wird explizit gesetzt und
+      // _openValueHelp wartet bei Bedarf die Daten ab.
+      this._vhDialogs = {
+        supplier: this._createValueHelpDialog("supplier"),
+        plant: this._createValueHelpDialog("plant")
+      };
+      Object.keys(this._vhDialogs).forEach(function (sKind) {
+        this.getView().addDependent(this._vhDialogs[sKind]);
+      }, this);
     },
 
     // Betrag in der Tabelle: Schweizer Zahlenformat (1'312.00),
@@ -63,17 +77,20 @@ sap.ui.define([
 
     // --- Analytical-Teil: Donut, Filter-Optionen ----------------------------
 
+    // Kurzes Format fuer die Donut-Legende: ganze Franken ohne Dezimalen
+    // ("CHF 9'382"). Das lange Format ("CHF 9'382.45 · 3 Belege") wurde
+    // in der Legende des Controls am rechten Kartenrand abgeschnitten.
     _fmtCHF: function (v) {
       return "CHF " + Number(v || 0).toLocaleString("de-CH",
-        { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     },
 
     _refreshAnalytics: function () {
       var oModel = this.getView().getModel();
-      if (!oModel) { return; }
+      if (!oModel) { return Promise.resolve(); }
       var oLB = oModel.bindList("/PurchaseRequests");
       var that = this;
-      oLB.requestContexts(0, 500).then(function (aCtx) {
+      return oLB.requestContexts(0, 500).then(function (aCtx) {
         var aData = aCtx.map(function (c) { return c.getObject() || {}; });
         that._renderDonut(aData);
         that._fillFilterOptions(aData);
@@ -94,8 +111,10 @@ sap.ui.define([
 
     // Visual Filter als echtes UI5-Control (InteractiveDonutChart):
     // ein Segment pro Status mit Betrag > 0. Die Legende des Controls
-    // zeigt Label + displayedValue (% · CHF · Anzahl). Das Segment des
-    // aktuell gesetzten Status-Filters wird als ausgewaehlt markiert.
+    // zeigt Label + displayedValue – bewusst kurz gehalten
+    // ("% · CHF-Betrag", keine Dezimalen, keine Beleg-Anzahl), damit
+    // nichts am Kartenrand abgeschnitten wird. Das Segment des aktuell
+    // gesetzten Status-Filters wird als ausgewaehlt markiert.
     _renderDonut: function (aData) {
       var st = this._statsByStatus(aData);
       var oChart = this.byId("statusDonut");
@@ -118,8 +137,7 @@ sap.ui.define([
         var oSeg = new InteractiveDonutChartSegment({
           label: STATUS_LABEL[s],
           value: Math.round(oS.sum * 100) / 100,
-          displayedValue: iPct + "% · " + this._fmtCHF(oS.sum) + " · " +
-            oS.count + (oS.count === 1 ? " Beleg" : " Belege"),
+          displayedValue: iPct + "% · " + this._fmtCHF(oS.sum),
           color: STATUS_VALUE_COLOR[s],
           selected: sActive === s
         });
@@ -172,17 +190,21 @@ sap.ui.define([
     _fillFilterOptions: function (aData) {
       var mSup = {}, mPlant = {};
       aData.forEach(function (r) {
-        if (r.supplierName) { mSup[r.supplierName] = true; }
+        if (r.supplierName) { mSup[r.supplierName] = r.supplierId || ""; }
         if (r.plant) { mPlant[r.plant] = r.storeName || r.plant; }
       });
-      var aSuppliers = Object.keys(mSup).sort().map(function (k) { return { name: k }; });
+      // Lieferanten inkl. Lieferantennummer (Kreditor-Nr. aus supplierId),
+      // damit Suchhilfe und Vorschlagsliste Nummer + Name zeigen koennen.
+      var aSuppliers = Object.keys(mSup).sort().map(function (k) {
+        return { id: mSup[k], name: k };
+      });
       var aPlants = Object.keys(mPlant).sort().map(function (k) {
         return { plant: k, storeName: mPlant[k] };
       });
       var oVh = this.getView().getModel("vh");
       if (JSON.stringify(oVh.getProperty("/suppliers")) !== JSON.stringify(aSuppliers)) {
         oVh.setProperty("/suppliers", aSuppliers);
-        this._aSuppliers = aSuppliers.map(function (o) { return o.name; });
+        this._aSuppliers = aSuppliers;
       }
       if (JSON.stringify(oVh.getProperty("/plants")) !== JSON.stringify(aPlants)) {
         oVh.setProperty("/plants", aPlants);
@@ -226,39 +248,51 @@ sap.ui.define([
     // SelectDialog mit eingebautem Suchfeld ueber den distinkten Werten
     // aus den Daten ("vh"-Modell). Die Auswahl schreibt den Anzeigetext
     // ins Input; _applyFilters loest ihn auf den Filter auf.
+    // Die Dialoge werden in onInit angelegt (nicht mehr lazy im Handler)
+    // und bekommen das vh-Modell explizit gesetzt; geoeffnet wird erst,
+    // wenn die Werteliste gefuellt ist (sonst laedt _openValueHelp nach).
 
     onSupplierValueHelp: function () { this._openValueHelp("supplier"); },
     onPlantValueHelp: function () { this._openValueHelp("plant"); },
 
-    _openValueHelp: function (sKind) {
+    _createValueHelpDialog: function (sKind) {
       var bSupplier = sKind === "supplier";
-      var oInput = this.byId(bSupplier ? "filterSupplier" : "filterPlant");
-      if (!this._vhDialogs) { this._vhDialogs = {}; }
-      var oDialog = this._vhDialogs[sKind];
-      if (!oDialog) {
-        var that = this;
-        oDialog = new SelectDialog({
-          title: bSupplier ? "Lieferant wählen" : "Filiale wählen",
-          noDataText: "Keine Einträge vorhanden",
-          confirm: function (oEvent) {
-            var oItem = oEvent.getParameter("selectedItem");
-            if (oItem) {
-              oInput.setValue(oItem.getTitle());
-              that._applyFilters();
-            }
+      var that = this;
+      var oDialog = new SelectDialog({
+        title: bSupplier ? "Lieferant wählen" : "Filiale wählen",
+        noDataText: "Keine Einträge vorhanden",
+        confirm: function (oEvent) {
+          var oItem = oEvent.getParameter("selectedItem");
+          if (oItem) {
+            that.byId(bSupplier ? "filterSupplier" : "filterPlant")
+              .setValue(oItem.getTitle());
+            that._applyFilters();
           }
-        });
-        oDialog.bindItems({
-          path: bSupplier ? "vh>/suppliers" : "vh>/plants",
-          template: new StandardListItem({
-            title: bSupplier ? "{vh>name}" : "{vh>storeName}",
-            description: bSupplier ? "" : "Werk {vh>plant}"
-          })
-        });
-        this.getView().addDependent(oDialog);
-        this._vhDialogs[sKind] = oDialog;
+        }
+      });
+      oDialog.setModel(this.getView().getModel("vh"), "vh");
+      oDialog.bindItems({
+        path: bSupplier ? "vh>/suppliers" : "vh>/plants",
+        template: new StandardListItem({
+          title: bSupplier ? "{vh>name}" : "{vh>storeName}",
+          description: bSupplier ? "Kreditor {vh>id}" : "Filiale {vh>plant}"
+        }),
+        templateShareable: false
+      });
+      return oDialog;
+    },
+
+    _openValueHelp: function (sKind) {
+      var oDialog = this._vhDialogs && this._vhDialogs[sKind];
+      if (!oDialog) { return; }
+      var aData = sKind === "supplier" ? this._aSuppliers : this._aPlants;
+      if (aData && aData.length) {
+        oDialog.open();
+      } else {
+        // Werteliste noch leer (Daten noch nicht geladen): erst laden,
+        // dann oeffnen – statt eines leeren Dialogs.
+        this._refreshAnalytics().then(function () { oDialog.open(); });
       }
-      oDialog.open();
     },
 
     _applyFilters: function () {
@@ -273,8 +307,8 @@ sap.ui.define([
       var sSup = (this.byId("filterSupplier").getValue() || "").trim();
       if (sSup) {
         var sSupExact = null;
-        this._aSuppliers.forEach(function (sName) {
-          if (sName.toLowerCase() === sSup.toLowerCase()) { sSupExact = sName; }
+        this._aSuppliers.forEach(function (oSup) {
+          if (oSup.name.toLowerCase() === sSup.toLowerCase()) { sSupExact = oSup.name; }
         });
         aFilters.push(sSupExact
           ? new Filter("supplierName", FilterOperator.EQ, sSupExact)

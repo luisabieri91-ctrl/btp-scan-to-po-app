@@ -3,6 +3,7 @@ const cds = require('@sap/cds');
 const doxMock = require('./mock-dox');
 const poMock = require('./mock-po');
 const mailMock = require('./mock-mail');
+const masterdata = require('./mock-masterdata');
 
 // --- Demo-Benutzer & Funktionstrennung (Segregation of Duties) ---------------
 // Die App laeuft mit Mocked Auth, es gibt also keine echten SAP-Benutzer.
@@ -72,11 +73,18 @@ module.exports = cds.service.impl(async function () {
     const { header, items: itemsEntity, draftUUID } = await findRequest(requestID);
     await UPDATE(header, requestID).with({
       ...result.header,
+      // Lieferantennummer aus dem (Mock-)Lieferantenstamm ergaenzen,
+      // wenn die Extraktion keine liefert (DOX kennt nur den Namen).
+      supplierId: result.header.supplierId || masterdata.supplierIdFor(result.header.supplierName),
       sourceFileName: fileName,
       sourceType: channel,
       pageCount: result.pages,
       extractionRaw: JSON.stringify(result.raw),
       status: 'Entwurf',
+      // NEU-Markierung: jeder Antrag, der ueber einen Eingangskanal
+      // (Upload/Foto/E-Mail-Import) entsteht, wird in der Liste als NEU
+      // gezeigt, bis er in der Detailansicht geoeffnet wird (markSeen).
+      isNew: true,
       // Workflow zuruecksetzen: neue Extraktion = neuer Durchlauf der Kette
       uploadedBy: user.id, uploadedAt: new Date().toISOString(),
       reviewedBy: null, reviewedAt: null,
@@ -256,5 +264,17 @@ module.exports = cds.service.impl(async function () {
       poNumber: result.poNumber, status: 'BestellungAngelegt',
       message: result.returnTable[0].MESSAGE, bapiReturn: result.returnTable,
     };
+  });
+
+  // --- NEU-Markierung loeschen (Detailansicht wurde geoeffnet) -------------
+  // Keine Rollenpruefung: reine Lesebestaetigung. Idempotent.
+  this.on('markSeen', async (req) => {
+    const { requestID } = req.data;
+    const { request, header } = await findRequest(requestID);
+    if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    if (request.isNew) {
+      await UPDATE(header, requestID).with({ isNew: false });
+    }
+    return 'OK';
   });
 });
