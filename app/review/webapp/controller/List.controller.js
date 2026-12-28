@@ -8,8 +8,8 @@ sap.ui.define([
   "sap/ui/model/Sorter",
   "sap/m/SelectDialog",
   "sap/m/StandardListItem",
-  "sap/suite/ui/microchart/InteractiveBarChartBar"
-], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, SelectDialog, StandardListItem, InteractiveBarChartBar) {
+  "sap/suite/ui/microchart/ColumnMicroChartData"
+], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, SelectDialog, StandardListItem, ColumnMicroChartData) {
   "use strict";
   // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integriertes
   // Beispiel-Angebot) erzeugen je einen neuen Antrag und rufen danach
@@ -19,36 +19,37 @@ sap.ui.define([
   // Bei jeder Action wird die ID des aktiven Demo-Benutzers (Session-Modell)
   // als userId mitgegeben – der Server prueft die Rolle (Funktionstrennung).
   // Die Seite ist als Analytical List Page gestaltet: der Visual Filter
-  // (InteractiveBarChart) wird aus ALLEN Antraegen berechnet (eigene,
-  // ungefilterte List-Bindung), die Filterleiste wirkt nur auf die
-  // Tabelle. Lieferant/Filiale sind Inputs mit Suchhilfe (Value Help)
-  // und Vorschlagsliste; die Vorschlagsdaten stehen im "vh"-Modell.
+  // (ColumnMicroChart, Betrag nach Filiale) wird per serverseitiger
+  // $apply-Aggregation aus ALLEN Antraegen berechnet, die Filterleiste
+  // wirkt nur auf die Tabelle. Lieferant/Filiale sind Inputs mit Suchhilfe
+  // (Value Help) und Vorschlagsliste; die Vorschlagsdaten stehen im
+  // "vh"-Modell.
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
-  var STATUS_LABEL = {
-    Entwurf: "Entwurf", Geprueft: "Geprüft", Freigegeben: "Freigegeben",
-    BestellungAngelegt: "Bestellung angelegt", Fehler: "Fehler"
-  };
-  // Semantische Farbe (sap.m.ValueColor) der Balken: Das BarChart
-  // faerbt den Balken selbst in dieser Farbe.
-  var STATUS_VALUE_COLOR = {
-    Entwurf: "Neutral", Geprueft: "Good", Freigegeben: "Good",
-    BestellungAngelegt: "Neutral", Fehler: "Error"
-  };
-  var STATUS_ORDER = ["Entwurf", "Geprueft", "Freigegeben", "BestellungAngelegt", "Fehler"];
 
   return Controller.extend("scan2po.review.controller.List", {
 
     onInit: function () {
+      // Aktiver Filial-Filter des Visual Filters (Werksnummer oder "")
+      this._sPlantFilter = "";
       // View-Modell fuer die Listen-Aktions-Buttons: aktiv nur mit Auswahl
       this.getView().setModel(new JSONModel({ hasSelection: false }), "view");
       // Vorschlags-/Suchhilfe-Daten fuer die Filter-Inputs (Lieferant/Filiale)
       this.getView().setModel(new JSONModel({ suppliers: [], plants: [] }), "vh");
       this._aSuppliers = [];
       this._aPlants = [];
-      // Balken-Chart aktualisieren, sobald die Tabelle neue Daten hat
+      // Saeulen-Chart aktualisieren, sobald die Tabelle neue Daten hat
       this.byId("requestsTable").attachUpdateFinished(function () {
         this._refreshAnalytics();
       }, this);
+      // Aktive Saeule nach jedem Rendering markieren (die Saeulen werden
+      // bei jedem Refresh neu aufgebaut, die Markierung muss nachziehen)
+      var oChart = this.byId("plantChart");
+      if (oChart) {
+        var that = this;
+        oChart.addEventDelegate({
+          onAfterRendering: function () { that._markActiveColumn(); }
+        });
+      }
       this._applySort();
       // Suchhilfe-Dialoge SOFORT anlegen und als Dependents registrieren.
       // Vorher wurden sie erst im valueHelpRequest-Handler lazy erzeugt und
@@ -84,10 +85,10 @@ sap.ui.define([
         { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     },
 
-    // --- Analytical-Teil: Balken-Chart, Filter-Optionen ---------------------
+    // --- Analytical-Teil: Saeulen-Chart, Filter-Optionen --------------------
 
-    // Kurzes Format fuer die Balken-Werte: ganze Franken ohne Dezimalen
-    // ("CHF 9'382"), gefolgt vom Anteil ("· 35%").
+    // Kurzes Format fuer die Chart-Werte: ganze Franken ohne Dezimalen
+    // ("CHF 5'588").
     _fmtCHF: function (v) {
       return "CHF " + Number(v || 0).toLocaleString("de-CH",
         { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -98,109 +99,126 @@ sap.ui.define([
       if (!oModel) { return Promise.resolve(); }
       var oLB = oModel.bindList("/PurchaseRequests");
       var that = this;
+      // Saeulen-Chart separat per $apply-Aggregation laden (Fehler dort
+      // duerfen die Wertelisten-Aktualisierung nicht blocken)
+      this._refreshPlantChart();
       return oLB.requestContexts(0, 500).then(function (aCtx) {
         var aData = aCtx.map(function (c) { return c.getObject() || {}; });
-        that._renderBars(aData);
         that._fillFilterOptions(aData);
       }).catch(function () { /* Analytics sind Anzeige, kein Blocker */ });
     },
 
-    _statsByStatus: function (aData) {
-      var m = {};
-      STATUS_ORDER.forEach(function (s) { m[s] = { count: 0, sum: 0 }; });
-      var total = { count: 0, sum: 0 };
-      aData.forEach(function (r) {
-        var fAmt = Number(r.totalAmount || 0);
-        total.count += 1; total.sum += fAmt;
-        if (m[r.status]) { m[r.status].count += 1; m[r.status].sum += fAmt; }
+    // Chart-Daten per serverseitiger Aggregation: $apply mit
+    // groupby((plant, storeName), aggregate(totalAmount with sum)) –
+    // der Server rechnet, die Saeulen zeigen also immer den aktuellen
+    // Gesamtbetrag pro Filiale (keine hartcodierten Werte). UI5 1.120
+    // unterstuetzt dafuer die $$aggregation-Bindung (das Aggregat traegt
+    // denselben Namen wie die aggregierte Eigenschaft).
+    _refreshPlantChart: function () {
+      var oModel = this.getView().getModel();
+      if (!oModel) { return Promise.resolve(); }
+      var that = this;
+      var oLB = oModel.bindList("/PurchaseRequests", null, null, null, {
+        $$aggregation: {
+          aggregate: { totalAmount: { with: "sum" } },
+          group: { plant: {}, storeName: {} }
+        }
       });
-      return { byStatus: m, total: total };
+      return oLB.requestContexts(0, 100).then(function (aCtx) {
+        var aRows = aCtx.map(function (c) {
+          var o = c.getObject() || {};
+          return {
+            plant: o.plant || "",
+            storeName: o.storeName || "",
+            total: Number(o.totalAmount || 0)
+          };
+        });
+        that._renderPlantChart(aRows);
+      }).catch(function () { /* Chart ist Anzeige, kein Blocker */ });
     },
 
-    // Visual Filter als echtes UI5-Control (InteractiveBarChart):
-    // ein Balken pro Status mit Betrag > 0. Der Wert steht als
-    // displayedValue VOLLSTAENDIG neben dem Balken
-    // ("CHF 3'735 · 35%") – anders als die Legende des frueheren
-    // Donut-Charts wird hier nichts am Kartenrand abgeschnitten.
-    // Die Balkenlaenge skaliert auf den groessten Statusbetrag,
-    // die Farbe ist die semantische ValueColor des Status. Der
-    // Balken des aktuell gesetzten Status-Filters ist selektiert.
-    _renderBars: function (aData) {
-      var st = this._statsByStatus(aData);
-      var oChart = this.byId("statusBars");
-      var oEmpty = this.byId("statusEmpty");
+    // Anzeigename einer Filiale fuer das Saeulen-Label: "Filiale
+    // Zürich HB (Beispiel)" -> "Zürich HB" (das Werk kommt davor).
+    _plantShortName: function (oRow) {
+      var s = (oRow.storeName || "")
+        .replace(/^Filiale\s+/i, "")
+        .replace(/\s*\(Beispiel\)\s*$/i, "");
+      return s || oRow.plant;
+    },
+
+    // Visual Filter als echtes UI5-Control (ColumnMicroChart):
+    // eine vertikale Saeule pro Filiale mit Betrag > 0, Hoehe
+    // proportional zum Filial-Gesamtbetrag. Der volle Betrag steht
+    // als displayValue ueber der Saeule ("CHF 5'588") – anders als
+    // bei der frueheren Donut-Legende wird nichts abgeschnitten.
+    // Ersetzt das InteractiveBarChart nach Status (Benutzerwahl);
+    // bewusst nur EIN Visual Filter: Betrag nach Filiale.
+    _renderPlantChart: function (aRows) {
+      var oChart = this.byId("plantChart");
+      var oEmpty = this.byId("plantEmpty");
       if (!oChart) { return; }
-      var sActive = this.byId("filterStatus").getSelectedKey();
-      var aBars = STATUS_ORDER.filter(function (s) { return st.byStatus[s].sum > 0; });
-      oChart.destroyBars();
-      if (!st.total.sum || !aBars.length) {
+      var aPlants = (aRows || [])
+        .filter(function (r) { return r.plant && r.total > 0; })
+        .sort(function (a, b) { return String(a.plant).localeCompare(String(b.plant)); });
+      oChart.destroyColumns();
+      if (!aPlants.length) {
         oChart.setVisible(false);
         if (oEmpty) { oEmpty.setVisible(true); }
         return;
       }
       oChart.setVisible(true);
       if (oEmpty) { oEmpty.setVisible(false); }
-      oChart.setDisplayedBars(aBars.length);
-      aBars.forEach(function (s) {
-        var oS = st.byStatus[s];
-        var iPct = Math.round(oS.sum / st.total.sum * 100);
-        var oBar = new InteractiveBarChartBar({
-          label: STATUS_LABEL[s],
-          value: Math.round(oS.sum * 100) / 100,
-          displayedValue: this._fmtCHF(oS.sum) + " · " + iPct + "%",
-          color: STATUS_VALUE_COLOR[s],
-          selected: sActive === s
+      aPlants.forEach(function (r) {
+        var oCol = new ColumnMicroChartData({
+          label: r.plant + " " + this._plantShortName(r),
+          value: Math.round(r.total * 100) / 100,
+          displayValue: this._fmtCHF(r.total),
+          color: "Neutral",
+          press: [this.onPlantColumnPress, this]
         });
-        // Status-Schluessel am Balken merken (fuer selectionChanged);
-        // Fallback ist der Abgleich ueber das (eindeutige) Label.
-        oBar.data("status", s);
-        oChart.addBar(oBar);
+        // Werk + Filialname an der Saeule merken (fuer press-Handler
+        // und die Aktiv-Markierung)
+        oCol.data("plant", r.plant);
+        oCol.data("storeName", r.storeName || "");
+        oChart.addColumn(oCol);
       }, this);
+      this._markActiveColumn();
     },
 
-    // Balken angeklickt: der Visual Filter ist ein Einzel-Status-
-    // Filter. Der selectionChanged-Event des BarChart liefert die
-    // neue Auswahl als Array (selectedBars): Enthaelt sie einen
-    // Balken, dessen Status nicht der aktive Filter ist -> auf
-    // diesen Status filtern (alle anderen Balken programmatisch
-    // abwaehlen, _bBarSync verhindert Rekursion). Ist die Auswahl
-    // leer (aktiver Balken abgewählt) -> Filter zuruecksetzen.
-    onBarSelectionChanged: function (oEvent) {
-      if (this._bBarSync) { return; }
-      var aSelected = oEvent.getParameter("selectedBars") || [];
-      var oSel = this.byId("filterStatus");
-      var sActive = oSel.getSelectedKey();
-      var oNew = null, sNewKey = null;
-      aSelected.forEach(function (oBar) {
-        var s = oBar.data("status");
-        if (!s) {
-          STATUS_ORDER.forEach(function (k) {
-            if (STATUS_LABEL[k] === oBar.getLabel()) { s = k; }
-          });
+    // Die Saeule des aktiven Filial-Filters wird per CSS-Klasse auf
+    // ihrem DOM-Element markiert (ColumnMicroChartData hat keinen
+    // eigenen Selected-Zustand). Laeuft nach jedem Chart-Rendering
+    // (Event-Delegate in onInit) und nach jeder Filteraenderung.
+    _markActiveColumn: function () {
+      var oChart = this.byId("plantChart");
+      if (!oChart) { return; }
+      var sActive = this._sPlantFilter || "";
+      oChart.getColumns().forEach(function (oCol) {
+        var $col = oCol.$();
+        if ($col && $col.length) {
+          $col.toggleClass("alpColActive", !!sActive && oCol.data("plant") === sActive);
         }
-        if (s && s !== sActive && !oNew) { oNew = oBar; sNewKey = s; }
       });
-      if (!oNew && aSelected.length && sActive) {
-        // Nur der aktive Balken ist (noch) selektiert, z. B. weil ein
-        // zweiter Balken abgewählt wurde: Filter unveraendert lassen.
-        var bActiveIn = aSelected.some(function (oBar) {
-          return (oBar.data("status") || "") === sActive;
-        });
-        if (bActiveIn) { return; }
-      }
-      if (oNew) {
-        this._bBarSync = true;
-        this.byId("statusBars").getBars().forEach(function (oBar) {
-          if (oBar !== oNew && oBar.getSelected()) { oBar.setSelected(false); }
-        });
-        this._bBarSync = false;
-        oSel.setSelectedKey(sNewKey);
-      } else if (!aSelected.length && sActive) {
-        oSel.setSelectedKey("");
+    },
+
+    // Saeule angeklickt: der Visual Filter ist ein Einzel-Filial-
+    // Filter. Klick auf eine inaktive Saeule setzt den Filial-Filter
+    // (der Filialname wird – wie bei der Suchhilfe – ins Filiale-Input
+    // geschrieben und von _applyFilters auf das Werk aufgeloest);
+    // erneuter Klick auf die aktive Saeule hebt den Filter auf.
+    onPlantColumnPress: function (oEvent) {
+      var oCol = oEvent.getSource();
+      var sPlant = oCol.data("plant");
+      var oInput = this.byId("filterPlant");
+      if (this._sPlantFilter === sPlant) {
+        this._sPlantFilter = "";
+        oInput.setValue("");
       } else {
-        return; // Keine relevante Aenderung
+        this._sPlantFilter = sPlant;
+        oInput.setValue(oCol.data("storeName") || sPlant);
       }
       this._applyFilters();
+      this._markActiveColumn();
     },
 
     // Vorschlags-/Suchhilfe-Daten aus den Antraegen ableiten: distinkte
@@ -235,17 +253,32 @@ sap.ui.define([
 
     // --- Filter / Sortierung ------------------------------------------------
 
-    onResetStatusFilter: function () {
-      this.byId("filterStatus").setSelectedKey("");
+    // "Alle anzeigen" am Visual Filter: Filial-Filter zuruecksetzen
+    // (Input leeren, Markierung loeschen, Tabelle wieder ungefiltert)
+    onResetPlantFilter: function () {
+      this._sPlantFilter = "";
+      this.byId("filterPlant").setValue("");
       this._applyFilters();
       this._refreshAnalytics();
+      this._markActiveColumn();
     },
 
     onFilterChange: function () { this._applyFilters(); },
     onSearchLive: function () { this._applyFilters(); },
     // Lieferant-/Filiale-Input: Auswahl aus Vorschlaegen oder getippter
     // Text (change / suggestionItemSelected) -> Filter neu anwenden.
-    onFilterInputChange: function () { this._applyFilters(); },
+    // Beim Filiale-Input zieht die Saeulen-Markierung mit: zeigt der
+    // Text auf ein anderes Werk als der Chart-Filter, gilt der Text.
+    onFilterInputChange: function (oEvent) {
+      if (oEvent && oEvent.getSource() === this.byId("filterPlant")) {
+        var sKey = this._resolvedPlantKey();
+        if (sKey !== (this._sPlantFilter || "")) {
+          this._sPlantFilter = sKey;
+          this._markActiveColumn();
+        }
+      }
+      this._applyFilters();
+    },
 
     // Schluessel einer ComboBox: der gewaehlte Item-Schluessel; wurde der
     // Text von Hand getippt, wird er ueber den Item-Text aufgeloest
@@ -287,6 +320,11 @@ sap.ui.define([
           if (oItem) {
             that.byId(bSupplier ? "filterSupplier" : "filterPlant")
               .setValue(oItem.getTitle());
+            if (!bSupplier) {
+              // Chart-Markierung an die Suchhilfe-Auswahl angleichen
+              that._sPlantFilter = that._resolvedPlantKey();
+              that._markActiveColumn();
+            }
             that._applyFilters();
           }
         }
@@ -336,6 +374,22 @@ sap.ui.define([
       }
     },
 
+    // Filiale-Input auf das Werk aufloesen: Anzeigetext (Filialname)
+    // oder Werksnummer -> Werksnummer; kein Treffer -> "" (der Aufrufer
+    // faellt dann auf einen Contains-Filter ueber den Filialnamen zurueck).
+    _resolvedPlantKey: function () {
+      var sPlantText = (this.byId("filterPlant").getValue() || "").trim();
+      if (!sPlantText) { return ""; }
+      var sPlantKey = "";
+      this._aPlants.forEach(function (oP) {
+        if (oP.plant === sPlantText ||
+            oP.storeName.toLowerCase() === sPlantText.toLowerCase()) {
+          sPlantKey = oP.plant;
+        }
+      });
+      return sPlantKey;
+    },
+
     _applyFilters: function () {
       var aFilters = [];
       var sStatus = this._comboKey("filterStatus");
@@ -360,13 +414,7 @@ sap.ui.define([
       // Freitext -> Contains auf dem Filialnamen.
       var sPlantText = (this.byId("filterPlant").getValue() || "").trim();
       if (sPlantText) {
-        var sPlantKey = null;
-        this._aPlants.forEach(function (oP) {
-          if (oP.plant === sPlantText ||
-              oP.storeName.toLowerCase() === sPlantText.toLowerCase()) {
-            sPlantKey = oP.plant;
-          }
-        });
+        var sPlantKey = this._resolvedPlantKey();
         aFilters.push(sPlantKey
           ? new Filter("plant", FilterOperator.EQ, sPlantKey)
           : new Filter("storeName", FilterOperator.Contains, sPlantText));

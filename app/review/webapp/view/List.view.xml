@@ -5,7 +5,7 @@
        1. Filterleiste: Lieferant und Filiale als Input mit Suchhilfe
           (Value Help + Vorschlagsliste, SAP-artig), Status und Quelle
           als durchsuchbare ComboBox, dazu Suche und Sortierung.
-       2. Visual Filter (InteractiveBarChart: Betrag nach Status).
+       2. Visual Filter (ColumnMicroChart: Betrag nach Filiale).
        3. Tabelle mit Workflow-Aktionen auf der Auswahl (Als geprüft
           markieren / Freigeben / Bestellung anlegen – gleiche Labels und
           Button-Typen wie in der Detail-View).
@@ -88,23 +88,25 @@
         </Select>
       </OverflowToolbar>
 
-      <!-- 2. Visual Filter: InteractiveBarChart (Betrag nach Status),
-           Balken-Auswahl filtert die Tabelle. Balken statt Donut:
-           Beträge vergleichen sich als Längen besser, und der Wert
-           steht vollständig neben dem Balken ("CHF 3'735 · 35%") –
-           die Donut-Legende hatte die Beträge am Kartenrand
-           abgeschnitten. -->
+      <!-- 2. Visual Filter: ColumnMicroChart (Betrag nach Filiale),
+           Saeulen-Auswahl filtert die Tabelle. Vertikale Saeulen statt
+           der frueheren Status-Balken (Entscheidung der Benutzerin):
+           eine Saeule pro Filiale, Hoehe proportional zum Gesamtbetrag
+           der Filiale, der volle Betrag steht als displayValue ueber
+           jeder Saeule ("CHF 5'588") – nichts wird abgeschnitten.
+           Die Daten kommen aus einer serverseitigen $apply-Aggregation
+           (groupby plant/storeName, sum totalAmount). -->
       <VBox class="alpCard alpVfCard">
         <HBox alignItems="Center" justifyContent="SpaceBetween" class="alpCardHead">
-          <Title text="Visual Filter – Betrag nach Status" level="H3"/>
+          <Title text="Visual Filter – Betrag nach Filiale" level="H3"/>
           <Button text="Alle anzeigen" icon="sap-icon://clear-filter" type="Transparent"
-            press=".onResetStatusFilter"
-            tooltip="Status-Filter des Visual Filters zuruecksetzen"/>
+            press=".onResetPlantFilter"
+            tooltip="Filial-Filter des Visual Filters zuruecksetzen"/>
         </HBox>
         <VBox class="alpVfBody">
-          <micro:InteractiveBarChart id="statusBars" displayedBars="5" labelWidth="20%"
-            selectionChanged=".onBarSelectionChanged" class="alpBarChart"/>
-          <Text id="statusEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
+          <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="10rem"
+            allowColumnLabels="true" class="alpColumnChart"/>
+          <Text id="plantEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
         </VBox>
       </VBox>
 

@@ -104,9 +104,9 @@ Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
 
 Die Startseite ist als Analytical List Page aufgebaut (helles Horizon,
 Freestyle-UI5): oben die Filterleiste, darunter der Visual Filter
-(Balken-Chart), dann die Tabelle mit den Workflow-Aktionen. Das Chart
-wird aus
-**allen** Anträgen berechnet (eigene ungefilterte Bindung); die
+(Säulen-Chart nach Filiale), dann die Tabelle mit den Workflow-Aktionen. Das Chart
+wird per serverseitiger `$apply`-Aggregation aus
+**allen** Anträgen berechnet; die
 Filterleiste wirkt nur auf die Tabelle. (Technischer Hinweis: Die Views
 nutzen Expression Bindings, z. B. für die Status-Anzeige — dafür muss im
 Bootstrap der `index.html` `data-sap-ui-bindingSyntax="complex"` gesetzt
@@ -114,11 +114,11 @@ sein, sonst bleiben die betroffenen Spalten leer.)
 
 | Element | Verhalten / Wirkung |
 |---|---|
-| Visual Filter (Balken) | Betrag (CHF) nach Status als echtes UI5-Control (`sap.suite.ui.microchart.InteractiveBarChart`); pro Status ein Balken (Länge ∝ Betrag, skaliert auf den grössten Status) mit vollständig lesbarem Wert im Balken („CHF 3'735 · 35%"). Klick auf einen Balken setzt den Status-Filter der Tabelle (erneuter Klick auf den aktiven Balken hebt ihn auf; der Visual Filter ist ein Einzel-Status-Filter); „Alle anzeigen" setzt den Status-Filter zurück. (Bis Fix-Runde 3 war das ein Donut-Chart, dessen Legende die Beträge am Kartenrand abschnitt.) |
-| Status-Anzeige | Der Status wird in der Liste (Spalte „Status") und im Detail-Kopf als `ObjectStatus` mit Icon und semantischer Farbe angezeigt: `Entwurf` = Dokument/grau, `Geprüft` = Checkliste/blau (Information), `Freigegeben` = Haken/grün (Success), `Bestellung angelegt` = Auftrag/grün (Success), `Fehler` = Error/rot. Die Filter- und Chart-Logik arbeitet weiterhin mit den Status-Schlüsseln (`Entwurf`, `Geprueft`, …) |
+| Visual Filter (Säulen) | Betrag (CHF) nach Filiale als echtes UI5-Control (`sap.suite.ui.microchart.ColumnMicroChart`); pro Filiale eine vertikale Säule (Höhe ∝ Gesamtbetrag der Filiale) mit vollständig lesbarem Wert über der Säule („CHF 5'588"). Die Daten kommen aus einer serverseitigen `$apply`-Aggregation (`groupby((plant, storeName), aggregate(totalAmount with sum))`, per `$$aggregation`-Bindung). Klick auf eine Säule setzt den Filial-Filter der Tabelle (die aktive Säule wird mit Akzent-Rahmen markiert; erneuter Klick auf die aktive Säule hebt den Filter auf; der Visual Filter ist ein Einzel-Filial-Filter); „Alle anzeigen" setzt den Filial-Filter zurück. (Bis Fix-Runde 4 war das ein Balken-Chart nach Status, davor ein Donut; die Säulen nach Filiale sind die ausdrückliche Wahl der Benutzerin.) |
+| Status-Anzeige | Der Status wird in der Liste (Spalte „Status") und im Detail-Kopf als `ObjectStatus` mit Icon und semantischer Farbe angezeigt: `Entwurf` = Dokument/grau, `Geprüft` = Checkliste/blau (Information), `Freigegeben` = Haken/grün (Success), `Bestellung angelegt` = Auftrag/grün (Success), `Fehler` = Error/rot. Die Filter-Logik arbeitet weiterhin mit den Status-Schlüsseln (`Entwurf`, `Geprueft`, …) |
 | Filter „Lieferant" | Input mit Suchhilfe (SAP-artig): Tippen zeigt Vorschläge aus den Lieferanten der Daten, das Suchhilfe-Icon öffnet einen Dialog mit Suchfeld und allen Werten. Exakter Treffer filtert per EQ auf `supplierName`, Freitext per Contains; leeres Feld = kein Filter |
-| Filter „Status" | Durchsuchbare ComboBox (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler); wird vom Visual Filter mitgeführt |
-| Filter „Filiale" | Input mit Suchhilfe wie „Lieferant": Vorschläge und Dialog zeigen Filialname + Werksnummer; die Auswahl filtert per EQ auf `plant`, Freitext per Contains auf dem Filialnamen |
+| Filter „Status" | Durchsuchbare ComboBox (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler) |
+| Filter „Filiale" | Input mit Suchhilfe wie „Lieferant": Vorschläge und Dialog zeigen Filialname + Werksnummer; die Auswahl filtert per EQ auf `plant`, Freitext per Contains auf dem Filialnamen; wird vom Visual Filter (Säulen-Chart) mitgeführt |
 | Filter „Quelle" | Durchsuchbare ComboBox: Alle / PDF / Foto / E-Mail / Beispiel. „Beispiel" = integrierte Beispiel-Angebote (`sourceFileName` beginnt mit `beispiel`); „PDF" = echte Uploads ohne die Beispiele |
 | Suche | Textfeld, wirkt live als Contains-Filter auf Angebotsnummer **oder** Lieferant |
 | Sortieren | Dropdown: „Erstellt am" (neueste zuerst) / „Betrag" (höchster zuerst) / „Status" |
@@ -299,6 +299,33 @@ verengt, damit die Balken die Kartenbreite nutzen. Per Headless-Render
 verifiziert (Seed-Basis: Entwurf CHF 1'742 · 17%, Geprüft
 CHF 1'121 · 11%, Freigegeben CHF 3'735 · 35%, Bestellung angelegt
 CHF 3'929 · 37%, Total CHF 10'527; Klick auf „Freigegeben" → 2 Zeilen,
+erneuter Klick → wieder 9).
+
+### Fix-Runde 4 (Freestyle-UI): Säulen-Chart nach Filiale statt Status-Balken
+
+Auf ausdrücklichen Wunsch der Benutzerin ersetzt ein vertikales
+Säulen-Chart das Balken-Chart: Der Visual Filter zeigt jetzt den
+**Betrag nach Filiale** als `sap.suite.ui.microchart.ColumnMicroChart`
+(wieder nur Microchart-Bibliothek, kein `sap.chart`). Eine Säule pro
+Filiale mit Daten, Höhe ∝ Gesamtbetrag der Filiale, der volle Betrag
+steht als `displayValue` über jeder Säule („CHF 5'588") – nichts wird
+abgeschnitten. Die Daten liefert eine **serverseitige
+`$apply`-Aggregation** (`groupby((plant, storeName),
+aggregate(totalAmount with sum))`), angefordert über die
+`$$aggregation`-Bindung des OData-V4-Modells (UI5 1.120: das Aggregat
+trägt denselben Namen wie die Eigenschaft, ein `as`-Alias wird nicht
+unterstützt). Klick-Verhalten wie bisher, nur auf die Filiale
+bezogen: Klick auf eine Säule schreibt den Filialnamen ins
+Filiale-Input und filtert die Tabelle auf dieses Werk (die aktive
+Säule trägt einen Akzent-Rahmen per CSS-Klasse, weil
+`ColumnMicroChartData` keinen Selected-Zustand kennt – sein
+`press`-Event liefert die geklickte Säule direkt); erneuter Klick auf
+die aktive Säule oder „Alle anzeigen" hebt den Filter auf. Das
+Status-Balken-Chart wurde vollständig entfernt (View, Controller,
+CSS); die Status-Filter-ComboBox in der Filterleiste bleibt
+unabhängig bedienbar. Per Headless-Render verifiziert (Seed-Basis:
+1000 Zürich HB CHF 5'588, 3000 Bern Welle CHF 3'705, 4000 Luzern
+CHF 1'234, Total CHF 10'527; Klick auf Säule 1000 → 4 Zeilen,
 erneuter Klick → wieder 9).
 
 ---

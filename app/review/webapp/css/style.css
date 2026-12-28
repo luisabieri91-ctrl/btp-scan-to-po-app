@@ -17,21 +17,28 @@
   box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.05), 0 4px 12px rgba(27, 43, 62, 0.06);
 }
 
-/* --- Visual Filter (InteractiveDonutChart im Karten-Layout) --- */
+/* --- Visual Filter (Saeulen-Chart im Karten-Layout) --- */
 .alpVfCard {
   padding: 0.875rem 1.25rem 1rem;
 }
 .alpCardHead {
   margin-bottom: 0.25rem;
 }
-/* Donut + Legende als eine zentrierte, kompakte Gruppe; die feste,
-   grosszuegige Chart-Breite gibt der eingebauten Legende genug Platz,
-   damit ihre Werte nicht am rechten Kartenrand abgeschnitten werden. */
+/* Saeulen-Chart (Betrag nach Filiale) in voller Kartenbreite; die
+   festen Werte stehen als displayValue ueber jeder Saeule. */
 .alpVfBody {
   min-height: 8.5rem;
 }
-.alpBarChart {
+.alpColumnChart {
   width: 100%;
+}
+/* Aktive Saeule des Visual Filters (Filial-Filter gesetzt):
+   Akzent-Rahmen um die ganze Saeule inkl. Wert- und Filial-Label,
+   damit die Auswahl ohne semantische Farbe sichtbar ist. */
+.alpColActive {
+  outline: 2px solid #0a6ed1;
+  outline-offset: -2px;
+  border-radius: 0.25rem;
 }
 .alpVfEmpty {
   color: #5b738b;
