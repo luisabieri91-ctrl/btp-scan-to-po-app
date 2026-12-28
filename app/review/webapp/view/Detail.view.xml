@@ -1,0 +1,57 @@
+<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:f="sap.ui.layout.form"
+  controllerName="scan2po.review.controller.Detail" displayBlock="true">
+  <!-- PLATZHALTER – Kern des Apps: links PDF-Vorschau, rechts extrahierte Felder.
+       Felder mit confidence &lt; 0.80 erhalten ValueState="Warning". -->
+  <Page title="Antrag pruefen" showNavButton="true" navButtonPress=".onNavBack">
+    <HBox fitContainer="true">
+      <!-- Links: Original-Beleg (spaeter PDFViewer / iframe auf sourceFile).
+           Bei Foto-Eingang ist das die gemergte PDF, die Fotos bleiben Anhang. -->
+      <VBox width="45%" class="sapUiSmallMargin">
+        <Title text="Original-Beleg (PDF oder Foto)" level="H3"/>
+        <Text text="Vorschau hier einbetten (sourceFileName: {sourceFileName})"/>
+      </VBox>
+      <!-- Rechts: Kopfdaten + Positionen, alle Felder editierbar (F6) -->
+      <VBox width="55%" class="sapUiSmallMargin">
+        <Title text="Extrahierte Daten" level="H3"/>
+        <f:SimpleForm editable="true" layout="ResponsiveGridLayout">
+          <Label text="Lieferant"/><Input value="{supplierName}"/>
+          <Label text="Angebotsnummer"/><Input value="{quoteNumber}"/>
+          <Label text="Waehrung"/><Input value="{currency}"/>
+          <Label text="Gesamtbetrag"/><Input value="{totalAmount}" type="Number"/>
+          <Label text="Lieferdatum"/><DatePicker value="{deliveryDate}"/>
+          <Label text="Quelle"/><Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : 'PDF-Upload'}"/>
+          <Label text="Seiten / Fotos"/><Text text="{pageCount}"/>
+          <Label text="Status"/><ObjectStatus text="{status}"/>
+          <Label text="PO-Nummer"/><Text text="{poNumber}"/>
+          <Label text="Fehler"/><Text text="{poError}"/>
+        </f:SimpleForm>
+        <Table items="{items}" headerText="Positionen">
+          <columns>
+            <Column><Text text="Materialtext"/></Column>
+            <Column><Text text="Menge"/></Column>
+            <Column><Text text="Einzelpreis"/></Column>
+            <Column><Text text="Gesamt"/></Column>
+            <Column><Text text="Confidence"/></Column>
+          </columns>
+          <items>
+            <ColumnListItem>
+              <cells>
+                <Input value="{materialText}"/>
+                <Input value="{quantity}" type="Number"/>
+                <Input value="{unitPrice}" type="Number"/>
+                <Text text="{totalPrice}"/>
+                <ObjectStatus text="{confidence}"
+                  state="{= ${confidence} &lt; 0.8 ? 'Warning' : 'Success'}"/>
+              </cells>
+            </ColumnListItem>
+          </items>
+        </Table>
+        <HBox>
+          <Button text="Als geprueft markieren" press=".onMarkReviewed"/>
+          <Button text="Freigeben" press=".onRelease" type="Emphasized"/>
+          <Button text="Bestellung anlegen (Mock)" press=".onCreatePO" type="Accept"/>
+        </HBox>
+      </VBox>
+    </HBox>
+  </Page>
+</mvc:View>

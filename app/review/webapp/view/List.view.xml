@@ -1,0 +1,39 @@
+<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
+  controllerName="scan2po.review.controller.List" displayBlock="true">
+  <!-- Startseite mit den zwei Eingängen (F1 / F1a):
+       - "Foto aufnehmen": verstecktes File-Input mit capture="environment"
+         -> öffnet auf dem Handy die Rückkamera, Mehrfachauswahl = mehrseitiger
+         Beleg (F1b). Auf dem Desktop fällt es auf die Bildauswahl zurück.
+       - "PDF hochladen": klassischer Datei-Dialog, accept nur PDF.
+       Beide Eingänge laufen danach in dieselbe Extraktions-Pipeline (F1c/F2).
+       Die Inputs sind reine HTML-Elemente (core:HTML), die Change-Events
+       hängt der List-Controller nach dem Rendering daran. -->
+  <Page title="Meine Antraege">
+    <headerContent>
+      <Button text="Foto aufnehmen" icon="sap-icon://camera" type="Emphasized" press=".onPhotoPress"/>
+      <Button text="PDF hochladen" icon="sap-icon://upload" press=".onPdfPress"/>
+    </headerContent>
+    <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
+    <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
+    <Table items="{/PurchaseRequests}" headerText="PurchaseRequests">
+      <columns>
+        <Column><Text text="Lieferant"/></Column>
+        <Column><Text text="Betrag"/></Column>
+        <Column><Text text="Status"/></Column>
+        <Column><Text text="Quelle"/></Column>
+        <Column><Text text="PO-Nummer"/></Column>
+      </columns>
+      <items>
+        <ColumnListItem type="Navigation">
+          <cells>
+            <Text text="{supplierName}"/>
+            <Text text="{totalAmount} {currency}"/>
+            <ObjectStatus text="{status}"/>
+            <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : 'PDF'}"/>
+            <Text text="{poNumber}"/>
+          </cells>
+        </ColumnListItem>
+      </items>
+    </Table>
+  </Page>
+</mvc:View>
