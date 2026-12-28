@@ -36,7 +36,10 @@ sap.ui.define([
         MessageToast.show("Angebot importiert – Extraktion (Mock) abgeschlossen");
         oMailCtx.refresh();
         if (oResult.requestID) {
-          that.getOwnerComponent().getRouter().navTo("detail", { ID: oResult.requestID });
+          // Importierte Antraege legt der Server aktiv an (kein Draft)
+          that.getOwnerComponent().getRouter().navTo("detail", {
+            ID: oResult.requestID, IsActiveEntity: "true"
+          });
         }
       }).catch(function (e) { MessageBox.error(e.message); });
     }

@@ -21,6 +21,28 @@ sap.ui.define([
       this.getView().setModel(new JSONModel({ hasSelection: false }), "view");
     },
 
+    // Zeile anklicken (ausserhalb der Checkbox) -> Detailansicht oeffnen.
+    // In der Tabelle ist dafuer das itemPress-Event verdrahtet; der
+    // "Oeffnen"-Button in der letzten Zelle ruft denselben Handler.
+    onItemPress: function (oEvent) {
+      this._navToDetail(oEvent.getParameter("listItem").getBindingContext());
+    },
+
+    onOpenPress: function (oEvent) {
+      this._navToDetail(oEvent.getSource().getBindingContext());
+    },
+
+    _navToDetail: function (oContext) {
+      if (!oContext) { return; }
+      // Draft-faehige Entitaet: der Schluessel besteht aus ID + IsActiveEntity,
+      // beide Werte muessen in die Route, damit die Detailansicht exakt die
+      // angeklickte (aktive oder Draft-)Instanz binden kann.
+      this.getOwnerComponent().getRouter().navTo("detail", {
+        ID: oContext.getProperty("ID"),
+        IsActiveEntity: String(oContext.getProperty("IsActiveEntity") === true)
+      });
+    },
+
     // Auswahl in der Tabelle -> Button "Bestellung anlegen" aktivieren
     onSelectionChange: function () {
       var oTable = this.byId("requestsTable");

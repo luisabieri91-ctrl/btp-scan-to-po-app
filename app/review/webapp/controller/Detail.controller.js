@@ -19,6 +19,24 @@ sap.ui.define([
 
   return Controller.extend("scan2po.review.controller.Detail", {
 
+    // Route "detail" (request/{ID}/{IsActiveEntity}): die View wird hier
+    // explizit an die gewaehlte PurchaseRequest-Instanz gebunden. Ohne
+    // diese Bindung bleibt die Detailansicht leer und die Aktions-Buttons
+    // haben keinen Binding-Context.
+    onInit: function () {
+      this.getOwnerComponent().getRouter().getRoute("detail")
+        .attachPatternMatched(this._onPatternMatched, this);
+    },
+
+    _onPatternMatched: function (oEvent) {
+      var oArgs = oEvent.getParameter("arguments") || {};
+      var sPath = "/PurchaseRequests(ID=" + oArgs.ID +
+        ",IsActiveEntity=" + (oArgs.IsActiveEntity === "true") + ")";
+      this.getView().bindElement(sPath);
+      var oBox = this.byId("bapiMessages");
+      if (oBox) { oBox.destroyItems(); }
+    },
+
     // --- Formatter fuer die Ablauf-/Historie-Anzeige -----------------------
     fmtUser: function (sId) { return sId ? (USERS[sId] || sId) : "–"; },
     fmtDateTime: function (v) {
@@ -54,6 +72,7 @@ sap.ui.define([
 
     _callAction: function (name, mParams) {
       var oContext = this.getView().getBindingContext();
+      if (!oContext) { MessageBox.error("Kein Antrag geladen."); return Promise.resolve(); }
       var oAction = oContext.getModel().bindContext(name + "(...)", oContext);
       oAction.setParameter("requestID", oContext.getProperty("ID"));
       oAction.setParameter("userId", this._userId());
@@ -78,6 +97,7 @@ sap.ui.define([
     // anzeigen (Erfolg und Fehler gleichermassen).
     onCreatePO: function () {
       var oContext = this.getView().getBindingContext();
+      if (!oContext) { MessageBox.error("Kein Antrag geladen."); return; }
       var oAction = oContext.getModel().bindContext("/createPurchaseOrder(...)", oContext);
       oAction.setParameter("requestID", oContext.getProperty("ID"));
       oAction.setParameter("userId", this._userId());

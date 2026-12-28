@@ -110,7 +110,8 @@ Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
 | „E-Mail-Eingang" | immer | Wechselt in die Postfach-View |
 | Zeilen-Auswahl (Checkboxen, Mehrfachauswahl) | immer | Markiert Anträge für die Listen-Aktion |
 | „Bestellung anlegen" (Listen-Toolbar) | sobald mindestens eine Zeile ausgewählt ist | Legt für jeden ausgewählten Antrag im Status `Freigegeben` die Bestellung an (aktueller Demo-Benutzer wird `poCreatedBy`); andere Status werden übersprungen. Danach erscheint eine **Ergebnisliste** pro Antrag: Bestellnummer oder Blockier-Grund (nicht freigegeben / erste RETURN-E-Meldung). Liste wird aktualisiert. |
-| Zeile anklicken | immer | Öffnet die Detail-View |
+| Zeile anklicken (ausserhalb der Checkbox) | immer | Öffnet die Detail-View |
+| „Öffnen" (Button in jeder Zeile) | immer | Öffnet die Detail-View desselben Antrags |
 
 **Detail-View**
 
