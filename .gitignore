@@ -4,3 +4,8 @@ gen/
 mta_archives/
 *.mtar
 .env
+# MBT-Build-Artefakte (werden von `mbt build` neu erzeugt)
+resources/
+*_mta_build_tmp/
+app/review/scan2po.review.zip
+app/fiori-elements/scan2po.fiorielements.zip

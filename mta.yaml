@@ -1,34 +1,155 @@
-# Platzhalter-MTA fuer BTP Trial (Cloud Foundry). Build mit: mbt build -t gen --mtar mta.tar
-# Danach: cf deploy gen/mta.tar  (Trial-Quota beachten, App ggf. skalieren: 256M)
+# =============================================================================
+# Scan-to-PO – BTP-Deployment (Cloud Foundry, MTA)
+# =============================================================================
+# Stand: Deployment-Packaging ist vorbereitet, es gibt noch KEINEN BTP-Account.
+# Ablauf am Account-Tag (Details + Reihenfolge: LOCAL_RUN.md, Abschnitt
+# "BTP-Deployment"):
+#   1. cds build            (erzeugt gen/srv + gen/db fuer das production-Profil)
+#   2. mbt build            (erzeugt das .mtar in mta_archives/)
+#   3. cf deploy mta_archives/btp-scan-to-po_0.1.0.mtar
+# Voraussetzungen im Subaccount: laufende SAP-HANA-Cloud-Instanz und
+# Entitlements fuer hana (Plan hdi-shared), xsuaa (application),
+# html5-apps-repo (app-host + app-runtime) und destination (lite).
+# Die Demo laeuft lokal weiterhin unveraendert mit SQLite (package.json:
+# production-Profil schaltet DB auf HANA und Auth auf XSUAA um).
 _schema-version: "3.1"
 ID: btp-scan-to-po
 version: 0.1.0
+description: "Scan-to-PO: Angebot (PDF/Foto) extrahieren, im Vier-Augen-Prinzip pruefen/freigeben, Bestellung anlegen"
+parameters:
+  enable-parallel-deployments: true
+
 modules:
+  # --- CAP-Service (Node.js) ---------------------------------------------------
   - name: scan-to-po-srv
     type: nodejs
     path: gen/srv
-    parameters: { memory: 256M, disk-quota: 512M }
+    parameters:
+      memory: 512M
+      disk-quota: 1024M
+      env:
+        NODE_ENV: production
     build-parameters:
       builder: npm-ci
     provides:
       - name: srv-api
-        properties: { srv-url: ${default-url} }
+        properties:
+          srv-url: ${default-url}
+    requires:
+      - name: scan-to-po-db
+      - name: scan-to-po-xsuaa
+      # Destination-Service schon heute gebunden, damit der Service spaeter
+      # (S/4-Anbindung) Destinations lesen kann. Inhalte werden erst am
+      # Account-Tag angelegt – hier wird nichts erfunden.
+      - name: scan-to-po-destination
+
+  # --- HANA-Deployment (HDI-Container aus gen/db) ------------------------------
   - name: scan-to-po-db-deployer
     type: hdb
     path: gen/db
-    parameters: { memory: 256M }
-    # Trial: alternativ SQLite statt HANA Cloud (siehe README) – dann Modul weglassen
+    parameters:
+      memory: 256M
+    requires:
+      - name: scan-to-po-db
+
+  # --- AppRouter: einziger Einstiegspunkt, XSUAA-Login, Routing ---------------
+  - name: scan-to-po-approuter
+    type: nodejs
+    path: approuter
+    parameters:
+      memory: 256M
+      disk-quota: 512M
+      env:
+        NODE_ENV: production
+    build-parameters:
+      builder: npm-ci
+    requires:
+      - name: scan-to-po-xsuaa
+      - name: scan-to-po-html5-runtime
+      - name: scan-to-po-destination
+      # srv-api als Environment-Destination des AppRouters (Name muss zum
+      # "destination"-Wert in approuter/xs-app.json passen).
+      - name: srv-api
+        group: destinations
+        properties:
+          name: scan-to-po-srv
+          url: ~{srv-url}
+          forwardAuthToken: true
+
+  # --- Die beiden Frontends als HTML5-Apps ------------------------------------
+  # Die Webapps sind statisch (UI5 per CDN). Ein winziger Custom-Builder zippt
+  # den webapp-Ordner unter dem App-Namen (manifest.json an der ZIP-Wurzel,
+  # wie vom HTML5 Application Repository erwartet); das Content-Modul unten
+  # sammelt genau diese beiden ZIPs ein.
+  - name: scan-to-po-review-ui
+    type: html5
+    path: app/review
+    build-parameters:
+      builder: custom
+      commands:
+        - node ../../tools/make-app-zip.js webapp scan2po.review.zip
+      supported-platforms: []
+  - name: scan-to-po-fiori-elements-ui
+    type: html5
+    path: app/fiori-elements
+    build-parameters:
+      builder: custom
+      commands:
+        - node ../../tools/make-app-zip.js webapp scan2po.fiorielements.zip
+      supported-platforms: []
+
+  # --- UI-Inhalte ins HTML5 Application Repository deployen --------------------
+  - name: scan-to-po-ui-content
+    type: com.sap.application.content
+    path: .
+    requires:
+      - name: scan-to-po-html5-host
+        parameters:
+          content-target: true
+    build-parameters:
+      build-result: resources
+      requires:
+        - name: scan-to-po-review-ui
+          artifacts:
+            - scan2po.review.zip
+          target-path: resources/
+        - name: scan-to-po-fiori-elements-ui
+          artifacts:
+            - scan2po.fiorielements.zip
+          target-path: resources/
+
 resources:
+  # SAP HANA Cloud, HDI-Container (Schema + Deployment der CDS-Artefakte)
   - name: scan-to-po-db
     type: com.sap.xs.hdi-container
     parameters:
       service: hana
       service-plan: hdi-shared
+
+  # XSUAA: Identitaet + die vier Geschaeftsrollen (siehe xs-security.json)
   - name: scan-to-po-xsuaa
     type: org.cloudfoundry.managed-service
     parameters:
       service: xsuaa
       service-plan: application
       path: ./xs-security.json
-  # TODO echt: DOX-Service-Instanz (document-information-extraction, free-Tier) +
-  # Destination "S4_PO_API" -> API_PURCHASEORDER_PROCESS_SRV anlegen
+
+  # HTML5 Application Repository: Host (Inhalte) + Runtime (Auslieferung)
+  - name: scan-to-po-html5-host
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-host
+  - name: scan-to-po-html5-runtime
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: html5-apps-repo
+      service-plan: app-runtime
+
+  # Destination-Service (lite): Instanz wird angelegt, Destinations selbst
+  # entstehen erst am Account-Tag (z. B. Richtung S/4) – bewusst ohne Inhalte.
+  - name: scan-to-po-destination
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: destination
+      service-plan: lite
