@@ -2,8 +2,9 @@ sap.ui.define([
   "sap/ui/core/mvc/Controller",
   "sap/m/MessageToast",
   "sap/m/MessageBox",
-  "sap/m/MessageStrip"
-], function (Controller, MessageToast, MessageBox, MessageStrip) {
+  "sap/m/MessageStrip",
+  "sap/ui/model/json/JSONModel"
+], function (Controller, MessageToast, MessageBox, MessageStrip, JSONModel) {
   "use strict";
   // Review-Flow mit Funktionstrennung: jede CAP-Action bekommt die ID des
   // aktiven Demo-Benutzers (Session-Modell) als userId; der Server prueft
@@ -26,6 +27,27 @@ sap.ui.define([
     onInit: function () {
       this.getOwnerComponent().getRouter().getRoute("detail")
         .attachPatternMatched(this._onPatternMatched, this);
+      // Anzeige-Modell fuer die Summenzeile der Positionen-Tabelle
+      this.getView().setModel(new JSONModel({ itemsTotalText: "" }), "detail");
+      this.byId("itemsTable").attachUpdateFinished(this._updateItemsTotal, this);
+    },
+
+    // Summe der Positions-Gesamtpreise fuer die Summenzeile der Tabelle;
+    // wird bei jedem Tabellen-Update und nach Feld-Aenderungen neu
+    // berechnet (Anzeige only, der Server validiert die Summen selbst).
+    _updateItemsTotal: function () {
+      var oTable = this.byId("itemsTable");
+      if (!oTable) { return; }
+      var fSum = 0;
+      oTable.getItems().forEach(function (oRow) {
+        var oCtx = oRow.getBindingContext();
+        if (oCtx) { fSum += Number(oCtx.getProperty("totalPrice") || 0); }
+      });
+      var oReqCtx = this.getView().getBindingContext();
+      var sCur = oReqCtx ? (oReqCtx.getProperty("currency") || "CHF") : "CHF";
+      var sText = fSum.toLocaleString("de-CH",
+        { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + sCur;
+      this.getView().getModel("detail").setProperty("/itemsTotalText", sText);
     },
 
     _onPatternMatched: function (oEvent) {
@@ -39,6 +61,18 @@ sap.ui.define([
 
     // --- Formatter fuer die Ablauf-/Historie-Anzeige -----------------------
     fmtUser: function (sId) { return sId ? (USERS[sId] || sId) : "–"; },
+    // Betrag: Schweizer Zahlenformat (1'312.00); Waehrung steht separat
+    fmtAmount: function (v) {
+      if (v === null || v === undefined || v === "") { return "–"; }
+      return Number(v).toLocaleString("de-CH",
+        { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+    fmtDate: function (v) {
+      if (!v) { return "–"; }
+      var d = (v instanceof Date) ? v : new Date(v);
+      return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("de-CH");
+    },
+    fmtDash: function (v) { return v ? String(v) : "–"; },
     fmtDateTime: function (v) {
       if (!v) { return ""; }
       var d = (v instanceof Date) ? v : new Date(v);
@@ -67,6 +101,7 @@ sap.ui.define([
       if (!isNaN(fQty) && !isNaN(fPrice)) {
         oCtx.setProperty("totalPrice", Math.round(fQty * fPrice * 100) / 100);
         oCtx.setProperty("changedByUser", true);
+        this._updateItemsTotal();
       }
     },
 

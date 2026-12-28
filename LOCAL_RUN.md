@@ -103,20 +103,22 @@ Deaktivierte Buttons zeigen einen kurzen Hinweis, warum sie gesperrt sind.
 **Listen-View (Startseite) — Analytical List Page**
 
 Die Startseite ist als Analytical List Page aufgebaut (helles Horizon,
-Freestyle-UI5): KPI-Karten oben, darunter der Visual Filter (Donut),
-eine Filterleiste und die Tabelle mit den Workflow-Aktionen. KPI-Karten
-und Donut werden aus **allen** Anträgen berechnet (eigene ungefilterte
-Bindung); die Filterleiste wirkt nur auf die Tabelle.
+Freestyle-UI5): oben die Filterleiste, darunter der Visual Filter
+(Donut), dann die Tabelle mit den Workflow-Aktionen. Der Donut wird aus
+**allen** Anträgen berechnet (eigene ungefilterte Bindung); die
+Filterleiste wirkt nur auf die Tabelle. (Technischer Hinweis: Die Views
+nutzen Expression Bindings, z. B. für die Status-Anzeige — dafür muss im
+Bootstrap der `index.html` `data-sap-ui-bindingSyntax="complex"` gesetzt
+sein, sonst bleiben die betroffenen Spalten leer.)
 
 | Element | Verhalten / Wirkung |
 |---|---|
-| KPI-Karten | „Belege gesamt" (Anzahl + Summe CHF) sowie je Status (`Entwurf`, `Geprüft`, `Freigegeben`, `Bestellung angelegt`) Anzahl + Summe CHF; live berechnet |
 | Visual Filter (Donut) | Betrag (CHF) nach Status als echtes UI5-Control (`sap.suite.ui.microchart.InteractiveDonutChart`); die Control-Legende zeigt pro Segment Status, % · CHF · Anzahl Belege. Klick auf ein Segment setzt den Status-Filter der Tabelle (erneuter Klick auf das aktive Segment hebt ihn auf; der Visual Filter ist ein Einzel-Status-Filter); „Alle anzeigen" setzt den Status-Filter zurück |
 | Status-Anzeige | Der Status wird in der Liste (Spalte „Status") und im Detail-Kopf als `ObjectStatus` mit Icon und semantischer Farbe angezeigt: `Entwurf` = Dokument/grau, `Geprüft` = Checkliste/blau (Information), `Freigegeben` = Haken/grün (Success), `Bestellung angelegt` = Auftrag/grün (Success), `Fehler` = Error/rot. Die Filter- und Donut-Logik arbeitet weiterhin mit den Status-Schlüsseln (`Entwurf`, `Geprueft`, …) |
-| Filter „Lieferant" | Dropdown mit allen Lieferanten aus den Daten, Filter auf `supplierName` |
-| Filter „Status" | Dropdown (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler); wird vom Visual Filter mitgeführt |
-| Filter „Filiale" | Dropdown mit allen Werken aus den Daten (Werk + Filialname), Filter auf `plant` |
-| Filter „Quelle" | Alle / PDF / Foto / E-Mail / Beispiel. „Beispiel" = integrierte Beispiel-Angebote (`sourceFileName` beginnt mit `beispiel`); „PDF" = echte Uploads ohne die Beispiele |
+| Filter „Lieferant" | Input mit Suchhilfe (SAP-artig): Tippen zeigt Vorschläge aus den Lieferanten der Daten, das Suchhilfe-Icon öffnet einen Dialog mit Suchfeld und allen Werten. Exakter Treffer filtert per EQ auf `supplierName`, Freitext per Contains; leeres Feld = kein Filter |
+| Filter „Status" | Durchsuchbare ComboBox (Alle / Entwurf / Geprüft / Freigegeben / Bestellung angelegt / Fehler); wird vom Visual Filter mitgeführt |
+| Filter „Filiale" | Input mit Suchhilfe wie „Lieferant": Vorschläge und Dialog zeigen Filialname + Werksnummer; die Auswahl filtert per EQ auf `plant`, Freitext per Contains auf dem Filialnamen |
+| Filter „Quelle" | Durchsuchbare ComboBox: Alle / PDF / Foto / E-Mail / Beispiel. „Beispiel" = integrierte Beispiel-Angebote (`sourceFileName` beginnt mit `beispiel`); „PDF" = echte Uploads ohne die Beispiele |
 | Suche | Textfeld, wirkt live als Contains-Filter auf Angebotsnummer **oder** Lieferant |
 | Sortieren | Dropdown: „Erstellt am" (neueste zuerst) / „Betrag" (höchster zuerst) / „Status" |
 
@@ -133,6 +135,15 @@ Bindung); die Filterleiste wirkt nur auf die Tabelle.
 | Zeile anklicken (ausserhalb der Checkbox) | immer | Öffnet die Detail-View (kein eigener „Öffnen"-Button mehr in der Zeile) |
 
 **Detail-View**
+
+Die Detail-View nutzt dasselbe Karten-Layout wie die Liste: oben eine
+Kopfkarte mit Angebotsnummer + Lieferant, dem Status als `ObjectStatus`
+(Icon + Farbe wie in der Liste) und den Kennzahlen Betrag, Werk/Filiale,
+Quelle, Angebotsdatum und PO-Nummer. Darunter liegen Original-Beleg und
+extrahierte Kopfdaten als Karten nebeneinander, die Positionen-Tabelle
+mit rechtsbündigen Zahlen-Spalten und einer Summenzeile (Gesamtbetrag der
+Positionen), eine Aktions-Karte mit den drei Workflow-Buttons samt
+Hinweistexten sowie die Ablauf-Historie als eigene Karte.
 
 | Button | Aktiv wenn | Wirkung |
 |---|---|---|

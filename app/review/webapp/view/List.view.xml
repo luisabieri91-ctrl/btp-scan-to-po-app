@@ -1,12 +1,15 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
   xmlns:micro="sap.suite.ui.microchart"
   controllerName="scan2po.review.controller.List" displayBlock="true">
-  <!-- Analytical List Page (Freestyle-UI5): KPI-Karten, Visual Filter
-       (InteractiveDonutChart: Betrag nach Status), Filterleiste und
-       Tabelle mit Workflow-Aktionen auf der Auswahl (Als geprüft
-       markieren / Freigeben / Bestellung anlegen – gleiche Labels und
-       Button-Typen wie in der Detail-View). Darunter die zwei Eingaenge
-       (F1 / F1a):
+  <!-- Analytical List Page (Freestyle-UI5), Aufbau von oben nach unten:
+       1. Filterleiste: Lieferant und Filiale als Input mit Suchhilfe
+          (Value Help + Vorschlagsliste, SAP-artig), Status und Quelle
+          als durchsuchbare ComboBox, dazu Suche und Sortierung.
+       2. Visual Filter (InteractiveDonutChart: Betrag nach Status).
+       3. Tabelle mit Workflow-Aktionen auf der Auswahl (Als geprüft
+          markieren / Freigeben / Bestellung anlegen – gleiche Labels und
+          Button-Typen wie in der Detail-View).
+       Darunter die zwei Eingaenge (F1 / F1a):
        - "Foto aufnehmen": verstecktes File-Input mit capture="environment"
          -> oeffnet auf dem Handy die Rueckkamera, Mehrfachauswahl = mehrseitiger
          Beleg (F1b). Auf dem Desktop faellt es auf die Bildauswahl zurueck.
@@ -32,36 +35,60 @@
 
     <VBox class="alpContent">
 
-      <!-- KPI-Karten: live aus allen Antraegen berechnet (List-Controller) -->
-      <HBox wrap="Wrap" class="alpKpiRow">
-        <VBox class="alpCard alpKpi alpAccentTotal">
-          <Text text="Belege gesamt" class="alpKpiLabel"/>
-          <Text id="kpiTotalCount" text="–" class="alpKpiValue"/>
-          <Text id="kpiTotalSum" text="" class="alpKpiSub"/>
-        </VBox>
-        <VBox class="alpCard alpKpi alpAccentEntwurf">
-          <Text text="Entwurf" class="alpKpiLabel"/>
-          <Text id="kpiEntwurfCount" text="–" class="alpKpiValue"/>
-          <Text id="kpiEntwurfSum" text="" class="alpKpiSub"/>
-        </VBox>
-        <VBox class="alpCard alpKpi alpAccentGeprueft">
-          <Text text="Geprüft" class="alpKpiLabel"/>
-          <Text id="kpiGeprueftCount" text="–" class="alpKpiValue"/>
-          <Text id="kpiGeprueftSum" text="" class="alpKpiSub"/>
-        </VBox>
-        <VBox class="alpCard alpKpi alpAccentFreigegeben">
-          <Text text="Freigegeben" class="alpKpiLabel"/>
-          <Text id="kpiFreigegebenCount" text="–" class="alpKpiValue"/>
-          <Text id="kpiFreigegebenSum" text="" class="alpKpiSub"/>
-        </VBox>
-        <VBox class="alpCard alpKpi alpAccentBestellt">
-          <Text text="Bestellung angelegt" class="alpKpiLabel"/>
-          <Text id="kpiBestelltCount" text="–" class="alpKpiValue"/>
-          <Text id="kpiBestelltSum" text="" class="alpKpiSub"/>
-        </VBox>
-      </HBox>
+      <!-- 1. Filterleiste (wirkt live auf die Tabelle) -->
+      <OverflowToolbar class="alpCard alpFilterBar">
+        <Label text="Lieferant"/>
+        <Input id="filterSupplier" width="14rem" placeholder="Alle"
+          showValueHelp="true" valueHelpRequest=".onSupplierValueHelp"
+          showSuggestions="true" suggestionItems="{vh>/suppliers}"
+          change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
+          tooltip="Lieferant: tippen für Vorschläge oder Suchhilfe öffnen">
+          <suggestionItems>
+            <core:Item key="{vh>name}" text="{vh>name}"/>
+          </suggestionItems>
+        </Input>
+        <Label text="Status"/>
+        <ComboBox id="filterStatus" width="11rem"
+          change=".onFilterChange" selectionChange=".onFilterChange">
+          <core:Item key="" text="Alle"/>
+          <core:Item key="Entwurf" text="Entwurf"/>
+          <core:Item key="Geprueft" text="Geprüft"/>
+          <core:Item key="Freigegeben" text="Freigegeben"/>
+          <core:Item key="BestellungAngelegt" text="Bestellung angelegt"/>
+          <core:Item key="Fehler" text="Fehler"/>
+        </ComboBox>
+        <Label text="Filiale"/>
+        <Input id="filterPlant" width="14rem" placeholder="Alle"
+          showValueHelp="true" valueHelpRequest=".onPlantValueHelp"
+          showSuggestions="true" suggestionItems="{vh>/plants}"
+          change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
+          tooltip="Filiale: tippen für Vorschläge oder Suchhilfe öffnen">
+          <suggestionItems>
+            <core:ListItem key="{vh>plant}" text="{vh>storeName}" additionalText="{vh>plant}"/>
+          </suggestionItems>
+        </Input>
+        <Label text="Quelle"/>
+        <ComboBox id="filterSource" width="9rem"
+          change=".onFilterChange" selectionChange=".onFilterChange">
+          <core:Item key="" text="Alle"/>
+          <core:Item key="PDF" text="PDF"/>
+          <core:Item key="Photo" text="Foto"/>
+          <core:Item key="Email" text="E-Mail"/>
+          <core:Item key="Beispiel" text="Beispiel"/>
+        </ComboBox>
+        <Label text="Suche"/>
+        <SearchField id="searchField" width="13rem" placeholder="Angebotsnr. / Lieferant"
+          liveChange=".onSearchLive" search=".onSearchLive"/>
+        <ToolbarSpacer/>
+        <Label text="Sortieren"/>
+        <Select id="sortSelect" change=".onSortChange">
+          <core:Item key="created" text="Erstellt am"/>
+          <core:Item key="total" text="Betrag"/>
+          <core:Item key="status" text="Status"/>
+        </Select>
+      </OverflowToolbar>
 
-      <!-- Visual Filter: InteractiveDonutChart (Betrag nach Status),
+      <!-- 2. Visual Filter: InteractiveDonutChart (Betrag nach Status),
            Segment-Auswahl filtert die Tabelle -->
       <VBox class="alpCard alpVfCard">
         <HBox alignItems="Center" justifyContent="SpaceBetween" class="alpCardHead">
@@ -77,45 +104,7 @@
         </HBox>
       </VBox>
 
-      <!-- Filterleiste (wirkt live auf die Tabelle) -->
-      <OverflowToolbar class="alpCard alpFilterBar">
-        <Label text="Lieferant"/>
-        <Select id="filterSupplier" change=".onFilterChange">
-          <core:Item key="" text="Alle"/>
-        </Select>
-        <Label text="Status"/>
-        <Select id="filterStatus" change=".onFilterChange">
-          <core:Item key="" text="Alle"/>
-          <core:Item key="Entwurf" text="Entwurf"/>
-          <core:Item key="Geprueft" text="Geprüft"/>
-          <core:Item key="Freigegeben" text="Freigegeben"/>
-          <core:Item key="BestellungAngelegt" text="Bestellung angelegt"/>
-          <core:Item key="Fehler" text="Fehler"/>
-        </Select>
-        <Label text="Filiale"/>
-        <Select id="filterPlant" change=".onFilterChange">
-          <core:Item key="" text="Alle"/>
-        </Select>
-        <Label text="Quelle"/>
-        <Select id="filterSource" change=".onFilterChange">
-          <core:Item key="" text="Alle"/>
-          <core:Item key="PDF" text="PDF"/>
-          <core:Item key="Photo" text="Foto"/>
-          <core:Item key="Email" text="E-Mail"/>
-          <core:Item key="Beispiel" text="Beispiel"/>
-        </Select>
-        <Label text="Suche"/>
-        <SearchField id="searchField" width="13rem" placeholder="Angebotsnr. / Lieferant"
-          liveChange=".onSearchLive" search=".onSearchLive"/>
-        <ToolbarSpacer/>
-        <Label text="Sortieren"/>
-        <Select id="sortSelect" change=".onSortChange">
-          <core:Item key="created" text="Erstellt am"/>
-          <core:Item key="total" text="Betrag"/>
-          <core:Item key="status" text="Status"/>
-        </Select>
-      </OverflowToolbar>
-
+      <!-- 3. Tabelle -->
       <Table id="requestsTable" items="{/PurchaseRequests}"
         mode="MultiSelect" selectionChange=".onSelectionChange" itemPress=".onItemPress">
         <headerToolbar>
@@ -151,7 +140,7 @@
         <columns>
           <Column><Text text="Lieferant"/></Column>
           <Column><Text text="Filiale"/></Column>
-          <Column><Text text="Betrag"/></Column>
+          <Column hAlign="End"><Text text="Betrag"/></Column>
           <Column><Text text="Status"/></Column>
           <Column><Text text="Quelle"/></Column>
           <Column><Text text="PO-Nummer"/></Column>
@@ -161,7 +150,9 @@
             <cells>
               <Text text="{supplierName}"/>
               <Text text="{storeName}"/>
-              <Text text="{totalAmount} {currency}"/>
+              <ObjectNumber
+                number="{path: 'totalAmount', formatter: '.fmtAmount'}"
+                unit="{currency}" emphasized="false"/>
               <ObjectStatus
                 text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
                 icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"

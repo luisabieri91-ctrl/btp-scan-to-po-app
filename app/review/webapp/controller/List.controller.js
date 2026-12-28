@@ -6,9 +6,10 @@ sap.ui.define([
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
   "sap/ui/model/Sorter",
-  "sap/ui/core/Item",
+  "sap/m/SelectDialog",
+  "sap/m/StandardListItem",
   "sap/suite/ui/microchart/InteractiveDonutChartSegment"
-], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, Item, InteractiveDonutChartSegment) {
+], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, SelectDialog, StandardListItem, InteractiveDonutChartSegment) {
   "use strict";
   // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integriertes
   // Beispiel-Angebot) erzeugen je einen neuen Antrag und rufen danach
@@ -17,10 +18,11 @@ sap.ui.define([
   // Aufnahmereihenfolge zu einer PDF gemerged werden, F1c).
   // Bei jeder Action wird die ID des aktiven Demo-Benutzers (Session-Modell)
   // als userId mitgegeben – der Server prueft die Rolle (Funktionstrennung).
-  // Die Seite ist als Analytical List Page gestaltet: KPI-Karten und der
-  // Visual Filter (InteractiveDonutChart) werden aus ALLEN Antraegen
-  // berechnet (eigene, ungefilterte List-Bindung), die Filterleiste
-  // wirkt nur auf die Tabelle.
+  // Die Seite ist als Analytical List Page gestaltet: der Visual Filter
+  // (InteractiveDonutChart) wird aus ALLEN Antraegen berechnet (eigene,
+  // ungefilterte List-Bindung), die Filterleiste wirkt nur auf die
+  // Tabelle. Lieferant/Filiale sind Inputs mit Suchhilfe (Value Help)
+  // und Vorschlagsliste; die Vorschlagsdaten stehen im "vh"-Modell.
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
   var STATUS_LABEL = {
     Entwurf: "Entwurf", Geprueft: "Geprüft", Freigegeben: "Freigegeben",
@@ -40,14 +42,26 @@ sap.ui.define([
     onInit: function () {
       // View-Modell fuer die Listen-Aktions-Buttons: aktiv nur mit Auswahl
       this.getView().setModel(new JSONModel({ hasSelection: false }), "view");
-      // KPI-Karten + Donut aktualisieren, sobald die Tabelle neue Daten hat
+      // Vorschlags-/Suchhilfe-Daten fuer die Filter-Inputs (Lieferant/Filiale)
+      this.getView().setModel(new JSONModel({ suppliers: [], plants: [] }), "vh");
+      this._aSuppliers = [];
+      this._aPlants = [];
+      // Donut aktualisieren, sobald die Tabelle neue Daten hat
       this.byId("requestsTable").attachUpdateFinished(function () {
         this._refreshAnalytics();
       }, this);
       this._applySort();
     },
 
-    // --- Analytical-Teil: KPIs, Donut, Filter-Optionen ---------------------
+    // Betrag in der Tabelle: Schweizer Zahlenformat (1'312.00),
+    // die Waehrung kommt als Unit daneben ({currency}).
+    fmtAmount: function (v) {
+      if (v === null || v === undefined || v === "") { return ""; }
+      return Number(v).toLocaleString("de-CH",
+        { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+
+    // --- Analytical-Teil: Donut, Filter-Optionen ----------------------------
 
     _fmtCHF: function (v) {
       return "CHF " + Number(v || 0).toLocaleString("de-CH",
@@ -61,7 +75,6 @@ sap.ui.define([
       var that = this;
       oLB.requestContexts(0, 500).then(function (aCtx) {
         var aData = aCtx.map(function (c) { return c.getObject() || {}; });
-        that._updateKpis(aData);
         that._renderDonut(aData);
         that._fillFilterOptions(aData);
       }).catch(function () { /* Analytics sind Anzeige, kein Blocker */ });
@@ -77,23 +90,6 @@ sap.ui.define([
         if (m[r.status]) { m[r.status].count += 1; m[r.status].sum += fAmt; }
       });
       return { byStatus: m, total: total };
-    },
-
-    _updateKpis: function (aData) {
-      var st = this._statsByStatus(aData);
-      var set = function (id, txt) {
-        var o = this.byId(id); if (o) { o.setText(txt); }
-      }.bind(this);
-      set("kpiTotalCount", String(st.total.count));
-      set("kpiTotalSum", this._fmtCHF(st.total.sum));
-      set("kpiEntwurfCount", String(st.byStatus.Entwurf.count));
-      set("kpiEntwurfSum", this._fmtCHF(st.byStatus.Entwurf.sum));
-      set("kpiGeprueftCount", String(st.byStatus.Geprueft.count));
-      set("kpiGeprueftSum", this._fmtCHF(st.byStatus.Geprueft.sum));
-      set("kpiFreigegebenCount", String(st.byStatus.Freigegeben.count));
-      set("kpiFreigegebenSum", this._fmtCHF(st.byStatus.Freigegeben.sum));
-      set("kpiBestelltCount", String(st.byStatus.BestellungAngelegt.count));
-      set("kpiBestelltSum", this._fmtCHF(st.byStatus.BestellungAngelegt.sum));
     },
 
     // Visual Filter als echtes UI5-Control (InteractiveDonutChart):
@@ -168,31 +164,30 @@ sap.ui.define([
       this._applyFilters();
     },
 
+    // Vorschlags-/Suchhilfe-Daten aus den Antraegen ableiten: distinkte
+    // Lieferanten und Filialen (Werk + Filialname) ins "vh"-Modell; die
+    // Filter-Inputs bieten sie als Vorschlaege und in der Suchhilfe an.
+    // Nur bei Aenderung neu setzen, damit offene Vorschlagslisten und
+    // der getippte Text nicht bei jedem Refresh zurueckgesetzt werden.
     _fillFilterOptions: function (aData) {
-      var fill = function (oSelect, aKeys, fnText) {
-        if (!oSelect) { return; }
-        var sCurrent = oSelect.getSelectedKey();
-        var aItems = oSelect.getItems();
-        var aExisting = aItems.map(function (i) { return i.getKey(); });
-        var bSame = aExisting.length === aKeys.length + 1 &&
-          aKeys.every(function (k) { return aExisting.indexOf(k) >= 0; });
-        if (bSame) { return; }
-        // Erstes Item ("Alle", key="") bleibt stehen, Rest neu aufbauen
-        while (oSelect.getItems().length > 1) { oSelect.removeItem(1); }
-        aKeys.forEach(function (k) {
-          oSelect.addItem(new Item({ key: k, text: fnText(k) }));
-        });
-        oSelect.setSelectedKey(aExisting.indexOf(sCurrent) >= 0 || sCurrent === "" ? sCurrent : "");
-      };
       var mSup = {}, mPlant = {};
       aData.forEach(function (r) {
         if (r.supplierName) { mSup[r.supplierName] = true; }
         if (r.plant) { mPlant[r.plant] = r.storeName || r.plant; }
       });
-      fill(this.byId("filterSupplier"), Object.keys(mSup).sort(),
-        function (k) { return k; });
-      fill(this.byId("filterPlant"), Object.keys(mPlant).sort(),
-        function (k) { return k + " – " + mPlant[k]; });
+      var aSuppliers = Object.keys(mSup).sort().map(function (k) { return { name: k }; });
+      var aPlants = Object.keys(mPlant).sort().map(function (k) {
+        return { plant: k, storeName: mPlant[k] };
+      });
+      var oVh = this.getView().getModel("vh");
+      if (JSON.stringify(oVh.getProperty("/suppliers")) !== JSON.stringify(aSuppliers)) {
+        oVh.setProperty("/suppliers", aSuppliers);
+        this._aSuppliers = aSuppliers.map(function (o) { return o.name; });
+      }
+      if (JSON.stringify(oVh.getProperty("/plants")) !== JSON.stringify(aPlants)) {
+        oVh.setProperty("/plants", aPlants);
+        this._aPlants = aPlants;
+      }
     },
 
     // --- Filter / Sortierung ------------------------------------------------
@@ -205,22 +200,103 @@ sap.ui.define([
 
     onFilterChange: function () { this._applyFilters(); },
     onSearchLive: function () { this._applyFilters(); },
+    // Lieferant-/Filiale-Input: Auswahl aus Vorschlaegen oder getippter
+    // Text (change / suggestionItemSelected) -> Filter neu anwenden.
+    onFilterInputChange: function () { this._applyFilters(); },
+
+    // Schluessel einer ComboBox: der gewaehlte Item-Schluessel; wurde der
+    // Text von Hand getippt, wird er ueber den Item-Text aufgeloest
+    // (z. B. "Geprüft" -> "Geprueft"). Kein Treffer = kein Filter.
+    _comboKey: function (sId) {
+      var oCb = this.byId(sId);
+      var sKey = oCb.getSelectedKey();
+      if (sKey) { return sKey; }
+      var sVal = (oCb.getValue() || "").trim().toLowerCase();
+      if (!sVal) { return ""; }
+      var aItems = oCb.getItems();
+      for (var i = 0; i < aItems.length; i++) {
+        if ((aItems[i].getText() || "").trim().toLowerCase() === sVal) {
+          return aItems[i].getKey();
+        }
+      }
+      return "";
+    },
+
+    // --- Suchhilfe (Value Help) fuer Lieferant / Filiale --------------------
+    // SelectDialog mit eingebautem Suchfeld ueber den distinkten Werten
+    // aus den Daten ("vh"-Modell). Die Auswahl schreibt den Anzeigetext
+    // ins Input; _applyFilters loest ihn auf den Filter auf.
+
+    onSupplierValueHelp: function () { this._openValueHelp("supplier"); },
+    onPlantValueHelp: function () { this._openValueHelp("plant"); },
+
+    _openValueHelp: function (sKind) {
+      var bSupplier = sKind === "supplier";
+      var oInput = this.byId(bSupplier ? "filterSupplier" : "filterPlant");
+      if (!this._vhDialogs) { this._vhDialogs = {}; }
+      var oDialog = this._vhDialogs[sKind];
+      if (!oDialog) {
+        var that = this;
+        oDialog = new SelectDialog({
+          title: bSupplier ? "Lieferant wählen" : "Filiale wählen",
+          noDataText: "Keine Einträge vorhanden",
+          confirm: function (oEvent) {
+            var oItem = oEvent.getParameter("selectedItem");
+            if (oItem) {
+              oInput.setValue(oItem.getTitle());
+              that._applyFilters();
+            }
+          }
+        });
+        oDialog.bindItems({
+          path: bSupplier ? "vh>/suppliers" : "vh>/plants",
+          template: new StandardListItem({
+            title: bSupplier ? "{vh>name}" : "{vh>storeName}",
+            description: bSupplier ? "" : "Werk {vh>plant}"
+          })
+        });
+        this.getView().addDependent(oDialog);
+        this._vhDialogs[sKind] = oDialog;
+      }
+      oDialog.open();
+    },
 
     _applyFilters: function () {
       var aFilters = [];
-      var sStatus = this.byId("filterStatus").getSelectedKey();
+      var sStatus = this._comboKey("filterStatus");
       if (sStatus) {
         aFilters.push(new Filter("status", FilterOperator.EQ, sStatus));
       }
-      var sSup = this.byId("filterSupplier").getSelectedKey();
+      // Lieferant-Input: exakter Treffer auf einen bekannten Lieferanten
+      // -> EQ wie bisher; Freitext -> Contains auf dem Lieferantennamen;
+      // leeres Input -> kein Filter.
+      var sSup = (this.byId("filterSupplier").getValue() || "").trim();
       if (sSup) {
-        aFilters.push(new Filter("supplierName", FilterOperator.EQ, sSup));
+        var sSupExact = null;
+        this._aSuppliers.forEach(function (sName) {
+          if (sName.toLowerCase() === sSup.toLowerCase()) { sSupExact = sName; }
+        });
+        aFilters.push(sSupExact
+          ? new Filter("supplierName", FilterOperator.EQ, sSupExact)
+          : new Filter("supplierName", FilterOperator.Contains, sSup));
       }
-      var sPlant = this.byId("filterPlant").getSelectedKey();
-      if (sPlant) {
-        aFilters.push(new Filter("plant", FilterOperator.EQ, sPlant));
+      // Filiale-Input: Anzeigetext ist der Filialname; Aufloesung auf das
+      // Werk (EQ) ueber Filialname oder direkt ueber die Werksnummer;
+      // Freitext -> Contains auf dem Filialnamen.
+      var sPlantText = (this.byId("filterPlant").getValue() || "").trim();
+      if (sPlantText) {
+        var sPlantKey = null;
+        this._aPlants.forEach(function (oP) {
+          if (oP.plant === sPlantText ||
+              oP.storeName.toLowerCase() === sPlantText.toLowerCase()) {
+            sPlantKey = oP.plant;
+          }
+        });
+        aFilters.push(sPlantKey
+          ? new Filter("plant", FilterOperator.EQ, sPlantKey)
+          : new Filter("storeName", FilterOperator.Contains, sPlantText));
       }
-      var sSrc = this.byId("filterSource").getSelectedKey();
+      var sSrc = this._comboKey("filterSource");
       if (sSrc === "PDF") {
         // Echte Uploads: PDF-Kanal ohne die integrierten Beispiele
         aFilters.push(new Filter({ filters: [

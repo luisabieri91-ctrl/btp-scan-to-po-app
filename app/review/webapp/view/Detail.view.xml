@@ -1,10 +1,17 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:f="sap.ui.layout.form" xmlns:core="sap.ui.core"
   controllerName="scan2po.review.controller.Detail" displayBlock="true">
-  <!-- Kern des Apps: links Original-Beleg (Angebot), rechts extrahierte Felder.
-       Felder mit confidence &lt; 0.80 werden gelb markiert und muessen vom
-       Pruefer einzeln bestaetigt werden. Kopf- und Positionsfelder sind im
-       Entwurf editierbar (F6); die Positionssumme wird bei Mengen-/Preis-
-       Aenderungen automatisch nachgerechnet. -->
+  <!-- Detail-View im Karten-Layout (gleiches Horizon-Design wie die
+       Listen-View): Kopfkarte mit Angebotsnummer + Lieferant, Status
+       (ObjectStatus mit Icon) und den Kennzahlen Betrag / Werk / Quelle /
+       Datum / PO-Nummer. Darunter Original-Beleg und extrahierte Felder
+       als Karten, die Positionen-Tabelle mit Summenzeile, eine Aktions-
+       Karte (Als geprüft markieren / Freigeben / Bestellung anlegen mit
+       Hinweistexten) und die Ablauf-Historie.
+       Kern des Flows: Kopf- und Positionsfelder sind im Entwurf
+       editierbar (F6); Felder mit confidence &lt; 0.80 werden gelb
+       markiert und muessen vom Pruefer einzeln bestaetigt werden; die
+       Positionssumme wird bei Mengen-/Preis-Aenderungen automatisch
+       nachgerechnet. -->
   <Page title="Antrag pruefen" showNavButton="true" navButtonPress=".onNavBack">
     <headerContent>
       <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
@@ -15,54 +22,98 @@
         <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
       </Select>
     </headerContent>
-    <MessageStrip type="Information" showIcon="true" class="sapUiSmallMargin"
-      text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (ab Status Freigegeben durch jeden Benutzer). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
-    <HBox fitContainer="true">
-      <!-- Links: Original-Beleg. Bei Foto-Eingang ist das die gemergte PDF. -->
-      <VBox width="40%" class="sapUiSmallMargin">
-        <Title text="Original-Beleg (Angebot als PDF oder Foto)" level="H3"/>
-        <Text text="Datei: {sourceFileName}"/>
-        <Link text="Integriertes Beispiel-Angebot öffnen (PDF)" href="sample/beispielrechnung.pdf" target="_blank"/>
-      </VBox>
-      <!-- Rechts: Kopfdaten + Positionen -->
-      <VBox width="60%" class="sapUiSmallMargin">
-        <Title text="Extrahierte Daten" level="H3"/>
-        <f:SimpleForm editable="true" layout="ResponsiveGridLayout">
-          <Label text="Lieferant"/><Input value="{supplierName}"/>
-          <Label text="Filiale"/><Input value="{storeName}"/>
-          <Label text="Werk (Filiale)"/><Text text="{plant}"/>
-          <Label text="Angebotsnummer"/><Input value="{quoteNumber}"/>
-          <Label text="Angebotsdatum"/><DatePicker value="{quoteDate}"/>
-          <Label text="Gültig bis"/><DatePicker value="{quoteValidTo}"/>
-          <Label text="Waehrung"/><Input value="{currency}"/>
-          <Label text="Gesamtbetrag"/><Input value="{totalAmount}" type="Number"/>
-          <Label text="Voraussichtlicher Liefertermin"/><DatePicker value="{deliveryDate}"/>
-          <Label text="Lieferbedingungen"/><Input value="{paymentTerms}"/>
-          <Label text="Quelle"/><Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : (${sourceType} === 'Email' ? 'E-Mail-Eingang' : 'PDF-Upload')}"/>
-          <Label text="Seiten / Fotos"/><Text text="{pageCount}"/>
-          <Label text="Status"/><ObjectStatus
+
+    <VBox class="alpContent">
+      <MessageStrip type="Information" showIcon="true"
+        text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (ab Status Freigegeben durch jeden Benutzer). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
+
+      <!-- Kopfkarte: Titel, Status, Kennzahlen -->
+      <VBox class="alpCard detailHeader">
+        <HBox alignItems="Start" justifyContent="SpaceBetween" wrap="Wrap">
+          <VBox>
+            <Title text="{quoteNumber} – {supplierName}" level="H2"/>
+            <Text text="{storeName}" class="detailSubtitle"/>
+          </VBox>
+          <ObjectStatus
             text="{= ${status} === 'Geprueft' ? 'Geprüft' : ${status} === 'BestellungAngelegt' ? 'Bestellung angelegt' : ${status}}"
             icon="{= ${status} === 'Entwurf' ? 'sap-icon://document' : ${status} === 'Geprueft' ? 'sap-icon://checklist-item' : ${status} === 'Freigegeben' ? 'sap-icon://accept' : ${status} === 'BestellungAngelegt' ? 'sap-icon://sales-order' : 'sap-icon://error'}"
             state="{= ${status} === 'Geprueft' ? 'Information' : ${status} === 'Freigegeben' ? 'Success' : ${status} === 'BestellungAngelegt' ? 'Success' : ${status} === 'Fehler' ? 'Error' : 'None'}"/>
-          <Label text="PO-Nummer"/><Text text="{poNumber}"/>
-          <Label text="Fehler"/><Text text="{poError}"/>
-        </f:SimpleForm>
-        <Table items="{items}" headerText="Positionen">
+        </HBox>
+        <HBox wrap="Wrap" class="detailFacts">
+          <VBox>
+            <Text text="Betrag" class="detailFactLabel"/>
+            <Text text="{path: 'totalAmount', formatter: '.fmtAmount'} {currency}" class="detailFactValue"/>
+          </VBox>
+          <VBox>
+            <Text text="Werk / Filiale" class="detailFactLabel"/>
+            <Text text="{plant} – {storeName}" class="detailFactValue"/>
+          </VBox>
+          <VBox>
+            <Text text="Quelle" class="detailFactLabel"/>
+            <Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : (${sourceType} === 'Email' ? 'E-Mail-Eingang' : 'PDF-Upload')}" class="detailFactValue"/>
+          </VBox>
+          <VBox>
+            <Text text="Angebotsdatum" class="detailFactLabel"/>
+            <Text text="{path: 'quoteDate', formatter: '.fmtDate'}" class="detailFactValue"/>
+          </VBox>
+          <VBox>
+            <Text text="PO-Nummer" class="detailFactLabel"/>
+            <Text text="{path: 'poNumber', formatter: '.fmtDash'}" class="detailFactValue"/>
+          </VBox>
+        </HBox>
+      </VBox>
+
+      <!-- Original-Beleg + extrahierte Kopfdaten -->
+      <HBox wrap="Wrap" class="detailColumns">
+        <VBox class="alpCard detailCard">
+          <layoutData><FlexItemData growFactor="1" baseSize="15rem"/></layoutData>
+          <Title text="Original-Beleg" level="H3" class="detailCardTitle"/>
+          <Text text="Angebot als PDF oder Foto"/>
+          <Text text="Datei: {sourceFileName}" class="sapUiSmallMarginTop"/>
+          <Text text="Seiten / Fotos: {pageCount}"/>
+          <Link text="Integriertes Beispiel-Angebot öffnen (PDF)" href="sample/beispielrechnung.pdf"
+            target="_blank" class="sapUiSmallMarginTop"/>
+        </VBox>
+        <VBox class="alpCard detailCard">
+          <layoutData><FlexItemData growFactor="2" baseSize="26rem"/></layoutData>
+          <Title text="Extrahierte Daten" level="H3" class="detailCardTitle"/>
+          <f:SimpleForm editable="true" layout="ResponsiveGridLayout">
+            <Label text="Lieferant"/><Input value="{supplierName}"/>
+            <Label text="Filiale"/><Input value="{storeName}"/>
+            <Label text="Werk (Filiale)"/><Text text="{plant}"/>
+            <Label text="Angebotsnummer"/><Input value="{quoteNumber}"/>
+            <Label text="Angebotsdatum"/><DatePicker value="{quoteDate}"/>
+            <Label text="Gültig bis"/><DatePicker value="{quoteValidTo}"/>
+            <Label text="Waehrung"/><Input value="{currency}"/>
+            <Label text="Gesamtbetrag"/><Input value="{totalAmount}" type="Number"/>
+            <Label text="Voraussichtlicher Liefertermin"/><DatePicker value="{deliveryDate}"/>
+            <Label text="Lieferbedingungen"/><Input value="{paymentTerms}"/>
+            <Label text="Fehler"/><Text text="{poError}"/>
+          </f:SimpleForm>
+        </VBox>
+      </HBox>
+
+      <!-- Positionen mit Summenzeile -->
+      <VBox class="alpCard detailCard">
+        <Title text="Positionen" level="H3" class="detailCardTitle"/>
+        <Table id="itemsTable" items="{items}">
           <columns>
             <Column><Text text="Materialtext"/></Column>
-            <Column><Text text="Menge"/></Column>
-            <Column><Text text="Einzelpreis"/></Column>
-            <Column><Text text="Gesamt"/></Column>
-            <Column><Text text="MwSt %"/></Column>
+            <Column hAlign="End"><Text text="Menge"/></Column>
+            <Column hAlign="End"><Text text="Einzelpreis"/></Column>
+            <Column hAlign="End"><Text text="Gesamt"/></Column>
+            <Column hAlign="End"><Text text="MwSt %"/></Column>
             <Column><Text text="Confidence / Prüfung"/></Column>
           </columns>
           <items>
             <ColumnListItem>
               <cells>
                 <Input value="{materialText}"/>
-                <Input value="{quantity}" type="Number" change=".onItemFieldChange"/>
-                <Input value="{unitPrice}" type="Number" change=".onItemFieldChange"/>
-                <Text text="{totalPrice}"/>
+                <Input value="{quantity}" type="Number" textAlign="End" change=".onItemFieldChange"/>
+                <Input value="{unitPrice}" type="Number" textAlign="End" change=".onItemFieldChange"/>
+                <ObjectNumber
+                  number="{path: 'totalPrice', formatter: '.fmtAmount'}"
+                  emphasized="false"/>
                 <Text text="{vatRate}"/>
                 <VBox>
                   <ObjectStatus text="{confidence}"
@@ -78,29 +129,45 @@
               </cells>
             </ColumnListItem>
           </items>
+          <footer>
+            <OverflowToolbar>
+              <Title text="Gesamt" level="H4"/>
+              <ToolbarSpacer/>
+              <Text text="{detail>/itemsTotalText}" class="detailTotalValue"/>
+            </OverflowToolbar>
+          </footer>
         </Table>
-        <VBox id="bapiMessages" class="sapUiSmallMarginTop"/>
-        <HBox class="sapUiSmallMarginTop">
+      </VBox>
+
+      <!-- Aktionen -->
+      <VBox class="alpCard detailCard">
+        <Title text="Aktionen" level="H3" class="detailCardTitle"/>
+        <HBox wrap="Wrap">
           <VBox class="sapUiSmallMarginEnd">
-            <Button text="Als geprüft markieren" press=".onMarkReviewed"
+            <Button text="Als geprüft markieren" icon="sap-icon://checklist" press=".onMarkReviewed"
               enabled="{= ${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf'}"/>
             <Text text="Nur Prüfer (USER02), nur im Status Entwurf"
               visible="{= !(${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf')}"/>
           </VBox>
           <VBox class="sapUiSmallMarginEnd">
-            <Button text="Freigeben" press=".onRelease" type="Emphasized"
+            <Button text="Freigeben" icon="sap-icon://accept" press=".onRelease" type="Emphasized"
               enabled="{= ${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft'}"/>
             <Text text="Nur Freigeber (USER03), nur im Status Geprüft"
               visible="{= !(${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft')}"/>
           </VBox>
           <VBox>
-            <Button text="Bestellung anlegen" press=".onCreatePO" type="Accept"
+            <Button text="Bestellung anlegen" icon="sap-icon://sales-order" press=".onCreatePO" type="Accept"
               enabled="{= ${status} === 'Freigegeben'}"/>
             <Text text="Ab Status Freigegeben verfügbar (jeder Benutzer)"
               visible="{= ${status} !== 'Freigegeben'}"/>
           </VBox>
         </HBox>
-        <Title text="Ablauf / Historie" level="H3" class="sapUiMediumMarginTop"/>
+        <VBox id="bapiMessages" class="sapUiSmallMarginTop"/>
+      </VBox>
+
+      <!-- Ablauf / Historie -->
+      <VBox class="alpCard detailCard">
+        <Title text="Ablauf / Historie" level="H3" class="detailCardTitle"/>
         <f:SimpleForm editable="false" layout="ResponsiveGridLayout">
           <Label text="Erfasst"/>
           <HBox><Text text="{path: 'createdBy', formatter: '.fmtUser'}"/><Text text="{path: 'createdAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
@@ -114,6 +181,6 @@
           <HBox><Text text="{path: 'poCreatedBy', formatter: '.fmtUser'}"/><Text text="{path: 'poCreatedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
         </f:SimpleForm>
       </VBox>
-    </HBox>
+    </VBox>
   </Page>
 </mvc:View>

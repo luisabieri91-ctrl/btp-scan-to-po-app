@@ -1,7 +1,8 @@
 /* Scan-to-PO Review – Analytical-List-Page-Stil (helles Horizon)
    Weisse Karten auf ruhigem Seitenhintergrund, einheitliche Abstaende,
    Horizon-Typografie und -Farben (Text #1d2d3e, sekundaer #5b738b,
-   Akzent #0a6ed1). */
+   Akzent #0a6ed1). Listen- und Detail-View teilen sich dieselbe
+   Karten-/Abstands-Sprache. */
 
 /* --- Seitenrhythmus: alle Bloecke in einer Spalte mit gleichem Abstand --- */
 .alpContent {
@@ -9,49 +10,11 @@
   gap: 1rem;
 }
 
-/* --- Karte (Basis fuer KPI-Karten, Visual Filter und Filterleiste) --- */
+/* --- Karte (Basis fuer Visual Filter, Filterleiste und Detail-Karten) --- */
 .alpCard {
   background: #ffffff;
   border-radius: 0.75rem;
   box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.05), 0 4px 12px rgba(27, 43, 62, 0.06);
-}
-
-/* --- KPI-Karten: gleich hoch, Label klein/grau, Wert gross/dunkel,
-       CHF-Summe als sekundaere Zeile, Farb-Akzent oben je Status --- */
-.alpKpiRow {
-  gap: 1rem;
-}
-.alpKpi {
-  flex: 1 1 10rem;
-  min-width: 9.5rem;
-  min-height: 6.75rem;
-  padding: 1rem 1rem 0.875rem;
-  border-top: 3px solid #8a9ba8;
-  justify-content: flex-start;
-}
-.alpAccentTotal     { border-top-color: #1d2d3e; }
-.alpAccentEntwurf   { border-top-color: #0a6ed1; }
-.alpAccentGeprueft  { border-top-color: #0f7b5f; }
-.alpAccentFreigegeben { border-top-color: #df6e0c; }
-.alpAccentBestellt  { border-top-color: #7440db; }
-.alpKpiLabel {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #5b738b;
-  text-transform: uppercase;
-  letter-spacing: 0.04rem;
-}
-.alpKpiValue {
-  font-size: 2rem;
-  font-weight: 700;
-  line-height: 2.375rem;
-  color: #1d2d3e;
-  margin-top: 0.25rem;
-}
-.alpKpiSub {
-  font-size: 0.875rem;
-  color: #5b738b;
-  margin-top: 0.125rem;
 }
 
 /* --- Visual Filter (InteractiveDonutChart im Karten-Layout) --- */
@@ -75,4 +38,51 @@
 /* --- Filterleiste --- */
 .alpFilterBar {
   padding: 0.375rem 1rem;
+}
+
+/* --- Detail-View: Kopfkarte mit Titel, Status und Kennzahlen --- */
+.detailHeader {
+  padding: 1.25rem 1.5rem 1.375rem;
+}
+.detailSubtitle {
+  color: #5b738b;
+  font-size: 0.9375rem;
+  margin-top: 0.25rem;
+}
+.detailFacts {
+  gap: 2.25rem;
+  margin-top: 1.125rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(27, 43, 62, 0.08);
+}
+.detailFactLabel {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #5b738b;
+  text-transform: uppercase;
+  letter-spacing: 0.04rem;
+}
+.detailFactValue {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1d2d3e;
+  margin-top: 0.25rem;
+}
+
+/* --- Detail-View: Karten-Spalten und Abschnitte --- */
+.detailColumns {
+  gap: 1rem;
+}
+.detailCard {
+  padding: 1rem 1.25rem 1.25rem;
+}
+.detailCardTitle {
+  margin-bottom: 0.75rem;
+}
+
+/* --- Detail-View: Summenzeile der Positionen-Tabelle --- */
+.detailTotalValue {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1d2d3e;
 }
