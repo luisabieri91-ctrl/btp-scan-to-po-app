@@ -40,7 +40,7 @@
         <Label text="Lieferant"/>
         <Input id="filterSupplier" width="14rem" placeholder="Alle"
           showValueHelp="true" valueHelpRequest=".onSupplierValueHelp"
-          showSuggestions="true" suggestionItems="{vh>/suppliers}"
+          showSuggestion="true" suggestionItems="{vh>/suppliers}"
           change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
           tooltip="Lieferant: tippen für Vorschläge oder Suchhilfe öffnen">
           <suggestionItems>
@@ -60,7 +60,7 @@
         <Label text="Filiale"/>
         <Input id="filterPlant" width="14rem" placeholder="Alle"
           showValueHelp="true" valueHelpRequest=".onPlantValueHelp"
-          showSuggestions="true" suggestionItems="{vh>/plants}"
+          showSuggestion="true" suggestionItems="{vh>/plants}"
           change=".onFilterInputChange" suggestionItemSelected=".onFilterInputChange"
           tooltip="Filiale: tippen für Vorschläge oder Suchhilfe öffnen">
           <suggestionItems>

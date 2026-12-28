@@ -198,6 +198,22 @@ Hinweistexten sowie die Ablauf-Historie als eigene Karte.
   rechten Kartenrand abgeschnitten; die Karte wirkte leer. **Fix:** Kurzes
   Legenden-Format „% · CHF 9'382" (ganze Franken, keine Beleg-Anzahl),
   feste grosszügige Chart-Breite (27 rem) und zentrierte, kompaktere Karte.
+- **Korrektur zur Suchhilfe (Regression durch obigen Fix, danach behoben):**
+  Der in `onInit` verlagerte Dialog-Aufbau rief `oDialog.bindItems(...)`
+  auf – diese Methode existiert an `sap.m.SelectDialog` **nicht**: Dessen
+  `items`-Aggregation ist eine Forwarding-Aggregation (forwardBinding auf
+  die interne Liste), für die UI5 keine `bindItems()`-Convenience-Methode
+  generiert. Der TypeError in `onInit` legte die komplette Listenansicht
+  lahm (weisse Seite, Console: „Failed to load component for container …
+  oDialog.bindItems is not a function"). **Fix:** Items werden jetzt per
+  `bindAggregation("items", …)` gebunden (der Weg, den auch der
+  XML-Parser für Fragmente intern nutzt), und die Dialog-Anlage in
+  `onInit` ist per try/catch abgesichert, damit ein Suchhilfe-Fehler nie
+  wieder die View mitreissen kann (erneuter Anlage-Versuch beim ersten
+  Öffnen in `_openValueHelp`). Zusätzlich Tippfehler in der List-View
+  behoben: `showSuggestions` → `showSuggestion` (Eigenschaft von
+  `sap.m.Input`, Einzahl; die falsche Schreibweise erzeugte eine
+  Assertion in der Console).
 
 ---
 
@@ -427,9 +443,15 @@ sie per `using` hinzu.
   Quelle und PO-Nummer; Filter für Lieferant, Status, Filiale und
   Quelle; Suchhilfen für Lieferant und Filiale (aus den
   Distinct-Werten des Services, Entitäten `Suppliers` / `Plants`).
-- **Analytical-Donut** wie in der Freestyle-ALP: `@UI.Chart` (Donut,
-  Maß = Summe Betrag, Dimension = Status) plus PresentationVariant —
-  die Aggregation läuft echt über OData `$apply` (verifiziert).
+- ~~**Analytical-Donut** per `@UI.Chart`~~ **entfernt:** Die FE-Makros
+  laden für ein Chart die Bibliothek `sap.chart`; das öffentliche
+  UI5-CDN (ui5.sap.com) liefert sie für 1.120.0 nicht aus
+  (`sap/chart/library-preload.json` → 404, ModuleError in
+  `sap/fe/macros` loadChart, App blieb weiss). Die FE-App ist daher
+  ein reiner List Report + Object Page; der Donut bleibt der
+  Freestyle-App vorbehalten (dort `sap.suite.ui.microchart`, vom CDN
+  verfügbar). Die serverseitige `$apply`-Aggregation funktioniert
+  weiterhin (per Query verifiziert) – es fehlt nur die Chart-Lib.
 - **Object Page** mit Kopf-Feldgruppe (Betrag, Filiale, Quelle,
   Angebotsdatum, PO-Nummer, Status) und Positionen als Tabelle.
 - **Die drei Workflow-Aktionen** als Buttons in Liste und Object Page:

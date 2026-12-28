@@ -58,13 +58,23 @@ sap.ui.define([
       // der Dialog kam dann leer bzw. gar nicht hoch. Jetzt: Dialoge
       // existieren ab onInit, das vh-Modell wird explizit gesetzt und
       // _openValueHelp wartet bei Bedarf die Daten ab.
-      this._vhDialogs = {
-        supplier: this._createValueHelpDialog("supplier"),
-        plant: this._createValueHelpDialog("plant")
-      };
-      Object.keys(this._vhDialogs).forEach(function (sKind) {
-        this.getView().addDependent(this._vhDialogs[sKind]);
-      }, this);
+      this._vhDialogs = {};
+      try {
+        this._vhDialogs = {
+          supplier: this._createValueHelpDialog("supplier"),
+          plant: this._createValueHelpDialog("plant")
+        };
+        Object.keys(this._vhDialogs).forEach(function (sKind) {
+          this.getView().addDependent(this._vhDialogs[sKind]);
+        }, this);
+      } catch (e) {
+        // Die Suchhilfe darf NIE die ganze View mitreissen: Fehler nur
+        // loggen; die Dialoge werden beim ersten Oeffnen erneut versucht
+        // (siehe _openValueHelp). Genau dieser Fehler trat mit
+        // bindItems auf und legte die komplette Listenansicht lahm.
+        console.error("Suchhilfe-Dialoge konnten nicht angelegt werden", e);
+        this._vhDialogs = {};
+      }
     },
 
     // Betrag in der Tabelle: Schweizer Zahlenformat (1'312.00),
@@ -271,7 +281,16 @@ sap.ui.define([
         }
       });
       oDialog.setModel(this.getView().getModel("vh"), "vh");
-      oDialog.bindItems({
+      // ACHTUNG: bindAggregation("items", ...) statt bindItems(...).
+      // Die items-Aggregation von sap.m.SelectDialog ist eine
+      // Forwarding-Aggregation (forwardBinding auf die interne Liste);
+      // fuer solche Aggregationen generiert UI5 KEINE Convenience-
+      // Methode bindItems() – der Aufruf wirft
+      // "oDialog.bindItems is not a function" (Browser-Console des
+      // Benutzers, UI5 1.120). In XML-Fragmenten macht der Parser
+      // intern dasselbe wie bindAggregation, darum funktioniert die
+      // Deklaration dort. Hier in JS ist bindAggregation der korrekte Weg.
+      oDialog.bindAggregation("items", {
         path: bSupplier ? "vh>/suppliers" : "vh>/plants",
         template: new StandardListItem({
           title: bSupplier ? "{vh>name}" : "{vh>storeName}",
@@ -284,7 +303,18 @@ sap.ui.define([
 
     _openValueHelp: function (sKind) {
       var oDialog = this._vhDialogs && this._vhDialogs[sKind];
-      if (!oDialog) { return; }
+      if (!oDialog) {
+        // Dialog fehlt (Anlage in onInit ist fehlgeschlagen): hier
+        // erneut versuchen, aber nie werfen – die View muss leben.
+        try {
+          oDialog = this._createValueHelpDialog(sKind);
+          this._vhDialogs[sKind] = oDialog;
+          this.getView().addDependent(oDialog);
+        } catch (e) {
+          console.error("Suchhilfe-Dialog konnte nicht angelegt werden", e);
+          return;
+        }
+      }
       var aData = sKind === "supplier" ? this._aSuppliers : this._aPlants;
       if (aData && aData.length) {
         oDialog.open();

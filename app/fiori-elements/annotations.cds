@@ -55,7 +55,8 @@ annotate ScanToPoService.PurchaseRequests with {
 };
 
 // ---------------------------------------------------------------------------
-// List Report: Kopf, Filter, Tabelle, Aktionen, Donut-Chart
+// List Report: Kopf, Filter, Tabelle, Aktionen
+// (kein Chart – Begruendung bei Aggregation.ApplySupported unten)
 // ---------------------------------------------------------------------------
 annotate ScanToPoService.PurchaseRequests with @(
   UI.HeaderInfo: {
@@ -142,33 +143,14 @@ annotate ScanToPoService.PurchaseRequests with @(
       Label  : 'Bestellung anlegen'
     }
   ],
-  // Donut wie in der Freestyle-ALP: Betrag (Measure) nach Status (Dimension).
-  // Ob die Aggregation tatsaechlich Daten liefert, haengt vom $apply-Support
-  // des OData-Adapters ab (im Round-Test per Query geprueft).
-  UI.Chart : {
-    $Type           : 'UI.ChartDefinitionType',
-    Title           : 'Betrag nach Status',
-    ChartType       : #DONUT,
-    Dimensions      : [status],
-    Measures        : [totalAmount],
-    DimensionAttributes: [{
-      $Type     : 'UI.ChartDimensionAttributeType',
-      Dimension : status,
-      Role      : #CATEGORY
-    }],
-    MeasureAttributes: [{
-      $Type   : 'UI.ChartMeasureAttributeType',
-      Measure : totalAmount,
-      Role    : #AXIS_1
-    }]
-  },
-  UI.PresentationVariant: {
-    $Type         : 'UI.PresentationVariantType',
-    Visualizations: [
-      '@UI.Chart',
-      '@UI.LineItem'
-    ]
-  },
+  // KEIN @UI.Chart mehr: Die FE-Makros laden fuer ein Chart die
+  // Bibliothek sap.chart; das oeffentliche UI5-CDN (ui5.sap.com)
+  // liefert sap.chart fuer 1.120.0 nicht aus (Browser-Console:
+  // "failed to load 'sap/chart/library-preload.json': 404" ->
+  // ModuleError in sap/fe/macros loadChart -> weisse Seite).
+  // Darum hier bewusst nur der reine List Report; der Donut bleibt
+  // der Freestyle-App vorbehalten (dort als sap.suite.ui.microchart,
+  // das vom CDN ausgeliefert wird). Details: LOCAL_RUN.md Abschnitt 9.
   Aggregation.ApplySupported: {
     $Type              : 'Aggregation.ApplySupportedType',
     Transformations    : [

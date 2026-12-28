@@ -22,8 +22,7 @@ Dann: **http://localhost:4004/fiori-elements/webapp/index.html**
 
 - **List Report** über `ScanToPoService.PurchaseRequests`: Lieferant,
   Angebotsnummer, Filiale, Betrag (Währung), Status mit Kritikalität,
-  Quelle, PO-Nummer; Filter und Suchhilfen (Lieferant, Filiale);
-  Donut-Chart „Betrag nach Status" (echte `$apply`-Aggregation).
+  Quelle, PO-Nummer; Filter und Suchhilfen (Lieferant, Filiale).
 - **Object Page** mit Kopf-Feldgruppe und Positionen-Tabelle.
 - **Aktionen** „Als geprüft markieren", „Freigeben", „Bestellung
   anlegen" — als gebundene Aktionen (`markReviewedBound`,
@@ -44,3 +43,16 @@ abgelehnt.
 
 Demo-Benutzer-Umschalter, Beispiel-/Upload-Dialog und das
 Mock-E-Mail-Postfach. Details: siehe `LOCAL_RUN.md`, Abschnitt 9.
+
+## Warum kein Donut-Chart in dieser App?
+
+Die FE-Version hatte zunächst einen Analytical-Donut per `@UI.Chart`.
+Die Fiori-Elements-Makros laden dafür die Bibliothek **sap.chart** —
+und genau die liefert das öffentliche UI5-CDN (ui5.sap.com) für die
+hier verwendete Version 1.120.0 nicht aus: Im Browser schlug das
+Laden von `sap/chart/library-preload.json` mit 404 fehl, der
+ModuleError in `sap/fe/macros` (loadChart) ließ die ganze App weiß.
+Das Chart wurde deshalb entfernt; die FE-App ist jetzt ein reiner
+List Report + Object Page. Der Donut existiert weiterhin in der
+Freestyle-App — dort als `sap.suite.ui.microchart.InteractiveDonutChart`,
+und diese Bibliothek wird vom CDN ausgeliefert.
