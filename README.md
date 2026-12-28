@@ -1,10 +1,14 @@
-# Scan-to-PO App (CAP / Node.js) — Projektgerüst
+# Scan-to-PO App (CAP / Node.js) — Angebot → Bestellung (Retail)
 
-Mitarbeitende laden ein Lieferanten-PDF (Angebot / Auftragsbestätigung) hoch
-**oder fotografieren den Beleg mit dem Handy** (zwei Eingänge, F1/F1a:
-Fotos werden in Aufnahmereihenfolge zu einer PDF gemerged, F1c), die Felder
-werden extrahiert, im Fiori-UI geprüft/korrigiert und daraus eine
-SAP-Bestellung angelegt.
+Filialen einer Schweizer Retail-Kette bestellen Filialbedarf: Das
+**Angebot** des Lieferanten kommt per **PDF-Upload, Foto oder E-Mail**
+herein, die Felder werden extrahiert, in einer Vier-Rollen-Kette
+(Erfasser → Prüfer → Freigeber → Einkäufer) geprüft und freigegeben und
+daraus per BAPI-Simulation (`BAPI_PO_CREATE1`) eine SAP-Bestellung
+angelegt. Fünf eingebaute Beispiele (Standard, Probleme, abgelaufen/
+geschlossen, Neueröffnung, Bäckerei) und ein 15-teiliger
+Ausnahme-Katalog (Listung, Saison, Budget, Kompetenzordnung, MwSt …)
+sind inklusive. Details: `LOCAL_RUN.md`.
 
 **Ehrlicher Stand:** Dies ist ein **lokales Gerüst**. Extraktion und PO-Anlage
 laufen gegen **Mocks**, weil aktuell **kein SAP-System und kein BTP-Account**
@@ -15,12 +19,15 @@ kein Umbau. Anforderungen & Konzept: `../../goals/sap/files/btp-scan-to-po/anfor
 ## Struktur
 
 ```
-db/schema.cds            PurchaseRequests / PurchaseRequestItems, Status-Enum
-srv/service.cds          OData-V4-Service + Actions (upload/mark/release/createPO)
-srv/service.js           Validierung (F7), Statusfluss (F8), Idempotenz (F11)
-srv/mock-dox.js          Mock fuer Document Information Extraction (Dummy-Daten)
-srv/mock-po.js           Mock fuer API_PURCHASEORDER_PROCESS_SRV, baut echten Payload
-app/review/webapp/       Fiori-Review-UI (Platzhalter: Liste + Detail links PDF / rechts Felder)
+db/schema.cds            PurchaseRequests / PurchaseRequestItems, Status-Enum,
+                         Workflow-Felder, confirmed/vatRate auf Positionen
+srv/service.cds          OData-V4-Service + Actions (upload/confirm/mark/release/createPO, importEmail)
+srv/service.js           Validierung, Statusfluss, Funktionstrennung (4 Rollen), Idempotenz
+srv/mock-dox.js          Mock fuer Document Information Extraction (5 Beispiel-Varianten)
+srv/mock-po.js           BAPI_PO_CREATE1-Simulation mit RETURN-Tabelle + Ausnahme-Katalog
+srv/mock-masterdata.js   Mock-Stammdaten: Filialen/Budgets, Materialien, Listungen, Vertragspreise
+srv/mock-mail.js         Simuliertes Einkaufs-Postfach (3 Mails, 2 Angebote + Newsletter)
+app/review/webapp/       Fiori-Review-UI: Liste, Detail (Bearbeitung, Historie, RETURN), E-Mail-Eingang
 examples/                Beispiel-Payload, wie ihn der Mock ans S/4-API senden wuerde
 xs-security.json         Rollen Employee / Purchaser (Platzhalter)
 mta.yaml                 Deployment-Platzhalter fuer BTP Trial (CF)
@@ -46,15 +53,27 @@ curl -X POST localhost:4004/odata/v4/scan-to-po/uploadAndExtract \
 # 2b) Mock-Extraktion – Eingang 2: Foto-Aufnahme (3 Fotos -> Merge zu PDF)
 curl -X POST localhost:4004/odata/v4/scan-to-po/uploadAndExtract \
   -H 'Content-Type: application/json' -d '{"requestID":"<ID>","fileName":"IMG_0815.jpg","sourceType":"Photo","pageCount":3}'
-# 3) Pruefen -> Freigeben -> PO anlegen (Mock, gibt 4500000123 zurueck)
-curl -X POST localhost:4004/odata/v4/scan-to-po/markReviewed  -d '{"requestID":"<ID>"}' -H 'Content-Type: application/json'
-curl -X POST localhost:4004/odata/v4/scan-to-po/release       -d '{"requestID":"<ID>"}' -H 'Content-Type: application/json'
-curl -X POST localhost:4004/odata/v4/scan-to-po/createPurchaseOrder -d '{"requestID":"<ID>"}' -H 'Content-Type: application/json'
+# 2c) Beispiel-Variante statt Standard: variant = retail|problems|expired|opening|bakery
+curl -X POST localhost:4004/odata/v4/scan-to-po/uploadAndExtract \
+  -H 'Content-Type: application/json' -d '{"requestID":"<ID>","fileName":"beispiel.pdf","sourceType":"PDF","variant":"problems","userId":"USER01"}'
+# 2d) E-Mail-Eingang: GET /odata/v4/scan-to-po/EmailInbox, dann importieren
+curl -X POST localhost:4004/odata/v4/scan-to-po/importEmail \
+  -H 'Content-Type: application/json' -d '{"emailId":"MAIL-001","userId":"USER01"}'
+# 3) Kette mit Funktionstrennung: Positionen < 0.80 Konfidenz bestaetigen (Pruefer),
+#    dann Pruefen (Pruefer) -> Freigeben (Freigeber) -> PO anlegen (Einkaeufer)
+curl -X POST localhost:4004/odata/v4/scan-to-po/confirmItem \
+  -H 'Content-Type: application/json' -d '{"requestID":"<ID>","itemID":"<ITEM-ID>","userId":"USER02"}'
+curl -X POST localhost:4004/odata/v4/scan-to-po/markReviewed  -d '{"requestID":"<ID>","userId":"USER02"}' -H 'Content-Type: application/json'
+curl -X POST localhost:4004/odata/v4/scan-to-po/release       -d '{"requestID":"<ID>","userId":"USER03"}' -H 'Content-Type: application/json'
+curl -X POST localhost:4004/odata/v4/scan-to-po/createPurchaseOrder -d '{"requestID":"<ID>","userId":"USER04"}' -H 'Content-Type: application/json'
 ```
 
-Fehlerpfad testen: Lieferantenname mit „gesperrt" anlegen → PO-Anlage liefert
-Status `Fehler` mit Mock-Return-Nachricht. Zweiter `createPurchaseOrder`-Aufruf
-auf derselben Anfrage legt **nicht** doppelt an (Idempotenz).
+Die `userId` ist Pflicht fuer die Funktionstrennung (USER01 Erfasser,
+USER02 Pruefer, USER03 Freigeber, USER04 Einkaeufer) – falsche Rolle oder
+gleiche Person wie im vorherigen Schritt ergibt 403. `createPurchaseOrder`
+liefert Bestellnummer + BAPI-RETURN-Tabelle; bei einem Fehler (TYPE E)
+bleibt der Status `Freigegeben` und der Antrag kann korrigiert und erneut
+angelegt werden. Zweiter Aufruf legt **nicht** doppelt an (Idempotenz).
 
 ## Auf BTP Trial deployen (wenn ein Trial-Account vorhanden ist)
 

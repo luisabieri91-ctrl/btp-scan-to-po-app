@@ -1,0 +1,47 @@
+<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
+  controllerName="scan2po.review.controller.Inbox" displayBlock="true">
+  <!-- E-Mail-Eingang: simuliertes Einkaufs-Postfach. Angebots-Mails lassen
+       sich per "Importieren" in einen Antrag ueberfuehren (gleiche Pipeline
+       wie PDF/Foto, Quelle = E-Mail). Mails ohne Angebot (z. B. Newsletter)
+       sind nicht importierbar; bereits importierte Mails sind gesperrt. -->
+  <Page title="E-Mail-Eingang (simuliertes Postfach)" showNavButton="true" navButtonPress=".onNavBack">
+    <headerContent>
+      <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
+        tooltip="Aktiver Demo-Benutzer (Funktionstrennung)">
+        <core:Item key="USER01" text="Anna Erfasser (USER01) – Erfasser"/>
+        <core:Item key="USER02" text="Peter Prüfer (USER02) – Prüfer"/>
+        <core:Item key="USER03" text="Laura Freigeber (USER03) – Freigeber"/>
+        <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
+      </Select>
+    </headerContent>
+    <MessageStrip type="Information" showIcon="true" class="sapUiSmallMargin"
+      text="Importieren ist nur mit der Rolle Erfasser möglich (Anna, USER01). Bereits importierte Angebote können nicht doppelt importiert werden."/>
+    <Table items="{/EmailInbox}" headerText="E-Mails">
+      <columns>
+        <Column><Text text="Absender"/></Column>
+        <Column><Text text="Betreff"/></Column>
+        <Column><Text text="Datum"/></Column>
+        <Column><Text text="Anhang"/></Column>
+        <Column><Text text="Aktion / Status"/></Column>
+      </columns>
+      <items>
+        <ColumnListItem>
+          <cells>
+            <Text text="{sender}"/>
+            <Text text="{subject}"/>
+            <Text text="{receivedAt}"/>
+            <Text text="{= ${attachmentName} ? ${attachmentName} : '–'}"/>
+            <HBox>
+              <Button text="Importieren" icon="sap-icon://download" press=".onImport"
+                visible="{= ${hasQuote} === true &amp;&amp; ${imported} !== true}"/>
+              <ObjectStatus text="Bereits importiert" state="Success" icon="sap-icon://accept"
+                visible="{= ${imported} === true}"/>
+              <ObjectStatus text="Kein Angebot" state="None" icon="sap-icon://decline"
+                visible="{= ${hasQuote} !== true}"/>
+            </HBox>
+          </cells>
+        </ColumnListItem>
+      </items>
+    </Table>
+  </Page>
+</mvc:View>

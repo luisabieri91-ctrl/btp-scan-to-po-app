@@ -2,9 +2,43 @@
 const cds = require('@sap/cds');
 const doxMock = require('./mock-dox');
 const poMock = require('./mock-po');
+const mailMock = require('./mock-mail');
+
+// --- Demo-Benutzer & Funktionstrennung (Segregation of Duties) ---------------
+// Die App laeuft mit Mocked Auth, es gibt also keine echten SAP-Benutzer.
+// Stattdessen waehlt das UI einen von vier Demo-Benutzern; seine ID wird als
+// Aktions-Parameter `userId` mitgegeben und hier serverseitig gegen die Rolle
+// geprueft. Ablauf (Vier-Augen-Prinzip): Erfassen -> Pruefen -> Freigeben ->
+// Bestellung anlegen, jeder Schritt durch eine andere Rolle/Person.
+const DEMO_USERS = {
+  USER01: { name: 'Anna Erfasser', role: 'Erfasser' },
+  USER02: { name: 'Peter Prüfer', role: 'Pruefer' },
+  USER03: { name: 'Laura Freigeber', role: 'Freigeber' },
+  USER04: { name: 'Karl Einkäufer', role: 'Einkaeufer' },
+};
+
+function resolveUser(userId) {
+  const u = DEMO_USERS[userId];
+  return u ? { id: userId, name: u.name, role: u.role } : null;
+}
+
+// Prueft Benutzer + Rolle. Bei Verletzung: req.reject wirft sofort (anders
+// als req.error, das Fehler nur sammelt und die Ausfuehrung weiterlaufen
+// liesse) – so wird garantiert, dass kein Schritt "aus Versehen" durchlaeuft.
+function requireRole(req, userId, role, stepLabel) {
+  const user = resolveUser(userId);
+  if (!user) {
+    req.reject(403, `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`);
+  }
+  if (user.role !== role) {
+    req.reject(403, `Funktionstrennung: Nur ein Benutzer mit der Rolle "${role}" darf den Schritt "${stepLabel}" ausführen. ` +
+      `Aktuell angemeldet: ${user.name} (${user.id}, Rolle ${user.role}).`);
+  }
+  return user;
+}
 
 module.exports = cds.service.impl(async function () {
-  const { PurchaseRequests, PurchaseRequestItems } = this.entities;
+  const { PurchaseRequests, PurchaseRequestItems, EmailInbox } = this.entities;
 
   // --- Draft-aware Lookup ---------------------------------------------------
   // PurchaseRequests ist @odata.draft.enabled: per POST neu angelegte Saetze
@@ -24,26 +58,33 @@ module.exports = cds.service.impl(async function () {
     return { request: null, header: PurchaseRequests, items: PurchaseRequestItems, draftUUID: null };
   };
 
-  // --- F1/F1a/F1c/F2/F3: Upload (PDF oder Foto) + Extraktion (Mock-DOX) ----
-  this.on('uploadAndExtract', async (req) => {
-    const { requestID, fileName, sourceType, pageCount } = req.data;
-    // Foto-Eingang: Bilder wurden clientseitig aufgenommen und werden hier
-    // (Mock) in Aufnahmereihenfolge zu einer PDF gemerged (F1c Pfad A),
-    // danach laeuft exakt dieselbe Extraktion wie bei einer Upload-PDF.
-    const result = doxMock.extract(fileName, { sourceType, pageCount });
+  // --- Gemeinsame Extraktions-Pipeline aller drei Eingangskanaele ----------
+  // PDF-Upload, Foto (clientseitig aufgenommen, hier zu PDF gemerged, F1c)
+  // und E-Mail-Import schreiben ueber dieselbe Funktion in Kopf + Positionen.
+  // channel: 'PDF' | 'Photo' | 'Email'; variant: 'retail' | 'bakery'.
+  const doExtract = async (requestID, { fileName, channel, pageCount, variant }, user) => {
+    const result = doxMock.extract(fileName, {
+      variant, photo: channel === 'Photo', pageCount,
+    });
     const { header, items: itemsEntity, draftUUID } = await findRequest(requestID);
     await UPDATE(header, requestID).with({
       ...result.header,
       sourceFileName: fileName,
-      sourceType: result.sourceType,
+      sourceType: channel,
       pageCount: result.pages,
       extractionRaw: JSON.stringify(result.raw),
       status: 'Entwurf',
+      // Workflow zuruecksetzen: neue Extraktion = neuer Durchlauf der Kette
+      uploadedBy: user.id, uploadedAt: new Date().toISOString(),
+      reviewedBy: null, reviewedAt: null,
+      releasedBy: null, releasedAt: null,
+      poCreatedBy: null, poCreatedAt: null,
+      poNumber: null, poError: null,
     });
     await DELETE.from(itemsEntity).where({ parent_ID: requestID });
     for (const item of result.items) {
       await INSERT.into(itemsEntity).entries({
-        ...item, parent_ID: requestID,
+        ...item, parent_ID: requestID, confirmed: false,
         ...(draftUUID ? { DraftAdministrativeData_DraftUUID: draftUUID } : {}),
       });
     }
@@ -51,19 +92,77 @@ module.exports = cds.service.impl(async function () {
     return {
       extractedFields: Object.keys(result.header).length + result.items.length,
       avgConfidence: Number(avg.toFixed(3)),
-      sourceType: result.sourceType,
+      sourceType: channel,
       pages: result.pages,
-      message: result.sourceType === 'Photo'
-        ? `Mock-Extraktion abgeschlossen (${result.pages} Foto(s) zu PDF gemerged). Felder mit confidence < 0.80 bitte pruefen.`
-        : 'Mock-Extraktion abgeschlossen. Felder mit confidence < 0.80 bitte pruefen.',
+      message: channel === 'Photo'
+        ? `Mock-Extraktion abgeschlossen (${result.pages} Foto(s) zu PDF gemerged). Positionen mit Confidence < 0.80 muss der Prüfer einzeln bestätigen.`
+        : 'Mock-Extraktion abgeschlossen. Positionen mit Confidence < 0.80 muss der Prüfer einzeln bestätigen.',
+    };
+  };
+
+  // --- F1/F1a: Upload (PDF oder Foto) + Extraktion --------------------------
+  // Nur Rolle Erfasser. Ohne userId gilt USER01 (Anna Erfasser).
+  this.on('uploadAndExtract', async (req) => {
+    const { requestID, fileName, sourceType, pageCount, userId, variant } = req.data;
+    const user = requireRole(req, userId || 'USER01', 'Erfasser', 'Upload / Extraktion');
+    const channel = sourceType === 'Photo' ? 'Photo' : 'PDF';
+    // variant waehlt das Beispiel-Szenario des Mock-DOX ('retail' = Standard)
+    const v = ['retail', 'problems', 'expired', 'opening', 'bakery'].includes(variant) ? variant : 'retail';
+    return doExtract(requestID, { fileName, channel, pageCount, variant: v }, user);
+  });
+
+  // --- E-Mail-Eingang: Postfach lesen + Angebot importieren -----------------
+  this.on('READ', EmailInbox, () => mailMock.list());
+
+  // Nur Rolle Erfasser. Legt einen neuen Antrag an und laesst den Anhang
+  // durch dieselbe Pipeline laufen (Quelle = Email). Kein Doppelimport.
+  this.on('importEmail', async (req) => {
+    const { emailId, userId } = req.data;
+    const user = requireRole(req, userId || 'USER01', 'Erfasser', 'E-Mail importieren');
+    const mail = mailMock.get(emailId);
+    if (!mail) return req.error(404, `E-Mail ${emailId} nicht im Postfach gefunden`);
+    if (!mail.hasQuote)
+      return req.error(400, `Die E-Mail "${mail.subject}" enthält kein Angebot und kann nicht importiert werden.`);
+    if (mailMock.isImported(emailId))
+      return req.error(409, `Diese E-Mail wurde bereits importiert (Antrag ${mailMock.importedRequestID(emailId)}). Es wird kein Duplikat angelegt.`);
+    const requestID = cds.utils.uuid();
+    await INSERT.into(PurchaseRequests).entries({ ID: requestID, status: 'Entwurf' });
+    await doExtract(requestID, {
+      fileName: mail.attachmentName, channel: 'Email', pageCount: 1, variant: mail.variant,
+    }, user);
+    mailMock.markImported(emailId, requestID);
+    return {
+      requestID,
+      message: `Angebot aus E-Mail importiert (Quelle: E-Mail, Anhang: ${mail.attachmentName}). Extraktion (Mock) abgeschlossen.`,
     };
   });
 
+  // --- Pflicht-Bestaetigung einer Position mit Confidence < 0.80 -----------
+  // Nur Rolle Pruefer.
+  this.on('confirmItem', async (req) => {
+    const { requestID, itemID, userId } = req.data;
+    requireRole(req, userId, 'Pruefer', 'Position bestätigen');
+    const { request, items: itemsEntity } = await findRequest(requestID);
+    if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    const item = await SELECT.one.from(itemsEntity).where({ ID: itemID, parent_ID: requestID });
+    if (!item) return req.error(404, `Position ${itemID} nicht gefunden`);
+    await UPDATE(itemsEntity).set({ confirmed: true }).where({ ID: itemID, parent_ID: requestID });
+    return 'Bestaetigt';
+  });
+
   // --- F7: Validierung + Status -------------------------------------------
+  // Nur Rolle Pruefer; Erfasser != Pruefer (Vier-Augen). Blockiert, solange
+  // Positionen mit Confidence < 0.80 nicht einzeln bestaetigt sind oder die
+  // Summen (Positionen vs. Kopf) nicht uebereinstimmen.
   this.on('markReviewed', async (req) => {
-    const { requestID } = req.data;
+    const { requestID, userId } = req.data;
+    const user = requireRole(req, userId, 'Pruefer', 'Als geprüft markieren');
     const { request, header, items: itemsEntity } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    if (request.uploadedBy && request.uploadedBy === user.id)
+      req.reject(403, `Vier-Augen-Prinzip: ${user.name} (${user.id}) hat den Antrag erfasst und darf ihn nicht selbst prüfen.`);
+    if (request.status !== 'Entwurf')
+      return req.error(400, `Nur Anträge im Status "Entwurf" können als geprüft markiert werden (aktueller Status: ${request.status}).`);
     const items = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
     const errors = [];
     if (!request.supplierName) errors.push('Lieferant fehlt');
@@ -73,44 +172,80 @@ module.exports = cds.service.impl(async function () {
       if (it.unitPrice < 0) errors.push(`Negativer Preis bei "${it.materialText}"`);
       const calc = Number(it.quantity) * Number(it.unitPrice);
       if (Math.abs(calc - Number(it.totalPrice)) > 0.05)
-        errors.push(`Summe abweichend bei "${it.materialText}": ${calc} != ${it.totalPrice}`);
+        errors.push(`Positionssumme abweichend bei "${it.materialText}": Menge × Einzelpreis = ${calc.toFixed(2)}, Positionssumme = ${Number(it.totalPrice).toFixed(2)}`);
+    }
+    const unconfirmed = items.filter((i) => i.confidence != null && Number(i.confidence) < 0.8 && !i.confirmed);
+    if (unconfirmed.length)
+      errors.push(`Nicht bestätigte Positionen mit Confidence < 0.80: ${unconfirmed.map((i) => `"${i.materialText}" (${Number(i.confidence).toFixed(2)})`).join(', ')}. ` +
+        'Bitte jede dieser Positionen einzeln bestätigen (Rolle Prüfer).');
+    if (items.length && request.totalAmount != null) {
+      const sum = items.reduce((s, i) => s + Number(i.totalPrice), 0);
+      if (Math.abs(sum - Number(request.totalAmount)) > 0.05)
+        errors.push(`Positionssumme CHF ${sum.toFixed(2)} stimmt nicht mit dem Gesamtbetrag CHF ${Number(request.totalAmount).toFixed(2)} überein. Bitte Werte korrigieren.`);
     }
     if (request.deliveryDate && new Date(request.deliveryDate) < new Date(new Date().toDateString()))
       errors.push('Lieferdatum in der Vergangenheit');
     if (errors.length) return req.error(400, errors.join('; '));
-    await UPDATE(header, requestID).with({ status: 'Geprueft' });
+    await UPDATE(header, requestID).with({
+      status: 'Geprueft', reviewedBy: user.id, reviewedAt: new Date().toISOString(),
+    });
     return 'Geprueft';
   });
 
+  // Nur Rolle Freigeber; Pruefer != Freigeber (Vier-Augen).
   this.on('release', async (req) => {
-    const { requestID } = req.data;
+    const { requestID, userId } = req.data;
+    const user = requireRole(req, userId, 'Freigeber', 'Freigeben');
     const { request, header } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    if (request.reviewedBy && request.reviewedBy === user.id)
+      req.reject(403, `Vier-Augen-Prinzip: ${user.name} (${user.id}) hat den Antrag geprüft und darf ihn nicht selbst freigeben.`);
     if (request.status !== 'Geprueft') return req.error(400, 'Nur gepruefte Antraege freigeben');
     await UPDATE(header, requestID).with({
       status: 'Freigegeben',
-      confirmedBy: req.user.id || 'employee (mock)',
+      releasedBy: user.id, releasedAt: new Date().toISOString(),
+      confirmedBy: user.id,
     });
     return 'Freigegeben';
   });
 
-  // --- F9/F10/F11: PO anlegen (Mock, idempotent) ---------------------------
+  // --- F9/F10/F11: PO anlegen per BAPI_PO_CREATE1 (Mock, idempotent) --------
+  // Nur Rolle Einkaeufer und nur nach Freigabe. Antwort enthaelt die
+  // komplette BAPI-RETURN-Tabelle (auch im Fehlerfall, Status -> Fehler).
   this.on('createPurchaseOrder', async (req) => {
-    const { requestID } = req.data;
+    const { requestID, userId } = req.data;
+    const user = requireRole(req, userId, 'Einkaeufer', 'Bestellung anlegen');
     const { request, header, items: itemsEntity } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
     if (request.poNumber) // F11 Idempotenz
-      return { poNumber: request.poNumber, status: request.status, message: 'Bereits angelegt – keine Doppelanlage' };
-    if (request.status !== 'Freigegeben') return req.error(400, 'Antrag muss freigegeben sein');
+      return {
+        poNumber: request.poNumber, status: request.status,
+        message: 'Bereits angelegt – keine Doppelanlage',
+        bapiReturn: [{
+          TYPE: 'S', ID: 'BAPI', NUMBER: '002',
+          MESSAGE: `Bestellung ${request.poNumber} war bereits angelegt – keine Doppelanlage (Idempotenz)`,
+        }],
+      };
+    if (request.status !== 'Freigegeben')
+      return req.error(400, `Bestellung kann erst nach der Freigabe angelegt werden (aktueller Status: ${request.status}). ` +
+        'Ablauf: Erfassen → Prüfen → Freigeben → Bestellung anlegen.');
     const items = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
     const result = poMock.create(request, items);
     if (!result.ok) {
-      await UPDATE(header, requestID).with({ status: 'Fehler', poError: result.error });
-      return { poNumber: null, status: 'Fehler', message: result.error };
+      // Mindestens eine RETURN-Zeile Typ 'E': keine Anlage. Der Status bleibt
+      // bewusst "Freigegeben", damit der Antrag korrigiert (Positionen sind
+      // auch im Status Freigegeben editierbar) und die Anlage wiederholt
+      // werden kann. poError zeigt die erste E-Meldung.
+      await UPDATE(header, requestID).with({ poError: result.error });
+      return { poNumber: null, status: request.status, message: result.error, bapiReturn: result.returnTable };
     }
     await UPDATE(header, requestID).with({
       status: 'BestellungAngelegt', poNumber: result.poNumber, poError: null,
+      poCreatedBy: user.id, poCreatedAt: new Date().toISOString(),
     });
-    return { poNumber: result.poNumber, status: 'BestellungAngelegt', message: 'Mock-PO angelegt (kein echtes S/4-System)' };
+    return {
+      poNumber: result.poNumber, status: 'BestellungAngelegt',
+      message: result.returnTable[0].MESSAGE, bapiReturn: result.returnTable,
+    };
   });
 });

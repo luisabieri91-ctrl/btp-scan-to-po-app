@@ -1,54 +1,264 @@
-# Scan-to-PO 本地运行指南
+# Scan-to-PO — Lokale Ausführung und Szenario-Dokumentation
 
-在本机（不需要 BTP 账号、不需要 SAP 系统）把这个 CAP 项目跑起来，一共四步。
+CAP-Anwendung (Node.js / CDS, SQLite lokal) mit SAPUI5-Review-App.
+Szenario: Eine Schweizer Detailhandelskette beschafft **Filialbedarf** (indirekter
+Einkauf). Ein Lieferanten-**Angebot** wird erfasst, extrahiert, geprüft,
+freigegeben und am Ende per **BAPI-Simulation** (`BAPI_PO_CREATE1`) in eine
+Bestellung überführt. Alle externen Systeme (Document Extraction, S/4-BAPI,
+E-Mail-Postfach, Stammdaten) sind als Mocks implementiert — die Ablauflogik
+entspricht aber der produktiven Kette.
 
-## 前置条件
+---
 
-- **Node.js LTS**：项目要求 Node ≥ 18，建议装 20 或 22 的 LTS 版（`node -v` 能显示版本号即可）。本机验证环境为 Node v24 + npm 10，可正常运行。
-- **CAP 开发工具（可选）**：项目已把 `@sap/cds-dk` 写进 devDependencies，`npm install` 后用 `npx cds …` 即可；想在任何目录直接敲 `cds` 命令，可全局装一次：
+## 1. Lokal starten
 
-  ```bash
-  npm install -g @sap/cds-dk
-  ```
-
-- 浏览器打开审核界面时需要联网：界面从 `ui5.sap.com` CDN 加载 SAPUI5 运行时。
-
-## 启动步骤（在项目目录里执行）
+**Voraussetzung: Node.js 22 LTS.** Node 26 funktioniert nicht — das native
+Modul `better-sqlite3` lässt sich damit nicht bauen und `npm install`
+schlägt fehl. Prüfen mit `node -v` (erwartet `v22.x`).
 
 ```bash
 cd btp-scan-to-po-app
-npm install                              # 第一次才需要，装依赖（约 3 分钟）
-npx cds deploy --to sqlite:db.sqlite     # 建本地 SQLite 数据库并导入示例数据
-npm start                                # 启动服务（或 npm run watch，改代码自动重启）
+npm install
+npm run deploy:sqlite        # entspricht: npx cds deploy --to sqlite:db.sqlite
+npm start                    # startet den CAP-Server (cds-serve)
 ```
 
-看到 `server listening on { url: 'http://localhost:4004' }` 就是起来了。停止：在终端按 `Ctrl+C`。
+Danach:
 
-## 打开什么
+- Server-Startseite: <http://localhost:4004>
+- Review-App: <http://localhost:4004/review/webapp/index.html>
+- OData-Service: `ScanToPoService` (Entitäten `PurchaseRequests`,
+  `PurchaseRequestItems`, `EmailInbox`)
 
-| 地址 | 内容 |
+Hinweise:
+
+- Die SQLite-Datei `db.sqlite` ist lokaler Laufzeitstand und wird **nicht**
+  mitversioniert. Nach Code-Änderungen am Modell: erneut deployen und den
+  Server neu starten.
+- Der Server belegt Port **4004**. Läuft noch eine alte Instanz, meldet der
+  Start `EADDRINUSE`. Alte Instanz beenden mit `lsof -ti:4004 | xargs kill`
+  (oder das laufende Terminal mit Ctrl+C stoppen) und erneut `npm start`.
+- Über GitHub synchronisieren: Änderungen werden in das private Repo
+  `luisabieri91-ctrl/btp-scan-to-po-app` gepusht; lokal per Git-Pull holen
+  und danach deployen + neu starten.
+
+---
+
+## 2. Ablauf: Angebot → Prüfung → Freigabe → Bestellung
+
+```
+Angebot erfassen ──► Extraktion ──► Prüfen ──► Freigeben ──► Bestellung anlegen
+ (Erfasser)          (Mock-DOX)      (Prüfer)   (Freigeber)    (Einkäufer, BAPI)
+```
+
+Statuskette des Antrags: `Entwurf → Geprueft → Freigegeben →
+BestellungAngelegt`. Eine Bestellung kann **nur** aus dem Status
+`Freigegeben` und **nur** durch die Rolle Einkäufer angelegt werden — die
+ganze Kette muss vorher durchlaufen sein.
+
+### Eingangskanäle (alle laufen durch dieselbe Extraktions-Pipeline)
+
+| Kanal | Beschreibung |
 |---|---|
-| http://localhost:4004 | 服务首页，列出所有服务和应用入口 |
-| http://localhost:4004/review/webapp/index.html | Fiori 审核界面（列表 + 详情，目前是占位版式） |
-| http://localhost:4004/odata/v4/scan-to-po/PurchaseRequests | 直接看申请单数据（JSON） |
-| http://localhost:4004/odata/v4/scan-to-po/$metadata | OData 服务定义 |
+| **PDF-Upload** | Angebot als PDF hochladen; Mock-Extraktion füllt Kopf und Positionen. |
+| **Foto** | Papierangebot fotografieren (mehrere Fotos werden serverseitig zu einer PDF gemerged). Foto-Konfidenzen sind pauschal um 0.06 tiefer als bei PDF — Papier ist schwerer lesbar. |
+| **Beispiele** | Fünf eingebaute Beispiel-Angebote (A–E, siehe Abschnitt 3) — ohne Datei sofort durchspielbar. Das Standard-Angebot liegt auch als echte PDF bei: `app/review/webapp/sample/beispielrechnung.pdf` (Angebot ANG-2026-1247, gültig bis 20.01.2027, Liefertermin 15.01.2027, Nettobetrag CHF 6'253.47 + 8.1 % MwSt CHF 506.53 = CHF 6'760.00). |
+| **E-Mail-Eingang** | Simuliertes Einkaufs-Postfach (View „E-Mail-Eingang") mit drei Mails: MAIL-001 = Beispiel A (Retail Bedarf AG), MAIL-002 = Beispiel E (Bäckerei), MAIL-003 = Newsletter **ohne** Angebot. Import legt einen Antrag mit Quelle `Email` an. Mails ohne Angebot werden mit 400 abgelehnt, ein zweiter Import derselben Mail mit 409 (kein Duplikat). Der Import-Status ist prozesslokal und wird bei Server-Neustart zurückgesetzt (Mock-Verhalten). |
 
-本地用的是模拟登录（mocked auth），浏览器不会要求真实账号密码。
+### Prüfung (Review)
 
-## 模拟数据怎么玩
+- Kopf- und Positionsfelder sind im Detail editierbar (Menge, Einzelpreis,
+  Texte, Termine …), auch noch im Status `Freigegeben` — so lassen sich
+  Fehler aus der Bestellanlage korrigieren und die Anlage wiederholen.
+- Positionen mit **Confidence < 0.80** sind gelb markiert und müssen vom
+  Prüfer **einzeln bestätigt** werden (Aktion `confirmItem`). Vorher lässt
+  sich der Antrag nicht als geprüft markieren.
+- `markReviewed` validiert zusätzlich: Lieferant vorhanden, Mengen > 0,
+  keine negativen Preise, Positionssumme = Menge × Einzelpreis pro Zeile,
+  Summe der Positionen = Gesamtbetrag im Kopf, Lieferdatum nicht in der
+  Vergangenheit. Abweichungen geben eine 400-Meldung mit konkreter Ursache.
+- Die Konfidenzen existieren nur auf Positionsebene; für Kopffelder liefert
+  der DOX-Mock keine Feld-Konfidenzen.
 
-- **现成示例**：数据库里预置了 1 条申请单（供应商「Lieferant B GmbH (Beispiel)」，状态 Entwurf），部署数据库时从 `db/data/scan2po-PurchaseRequests.csv` 导入。
-- **提取是 Mock**：`uploadAndExtract` 不读真实 PDF，而是由 `srv/mock-dox.js` 生成固定的提取结果（10 个字段，平均置信度约 0.845，低于 0.80 的字段按需求要在界面上标黄核对）。两个入口（PDF 上传 / 拍照多页合并）走同一条流水线，只是 `sourceType` 不同。
-- **建单是 Mock**：`createPurchaseOrder` 由 `srv/mock-po.js` 按真实 S/4 接口 `API_PURCHASEORDER_PROCESS_SRV` 的报文格式组装请求，成功返回模拟订单号（从 4500000123 起）。
-- **失败路径**：供应商名字里带 „gesperrt" 时，建单会失败并把状态置为 Fehler、写回错误信息。
-- **幂等**：同一申请单重复调 `createPurchaseOrder` 不会重复建单，会返回已有订单号。
-- **完整流程**（建单 → 提取 → 核对 → 确认 → 建单）的 curl 命令在项目 `README.md` 的「Test-Aufrufe」一节里。
+### Bestellanlage (BAPI-Simulation)
 
-## 已知问题
+`createPurchaseOrder` baut eine BAPI-förmige Payload (`POHEADER` /
+`POITEM`, Buchungskreis 1000, Belegart NB, Einkaufsorganisation 1000,
+Einkäufergruppe **F01** Filialbedarf, Lagerort 0001, Werk = Filiale aus dem
+Antrag) und liefert — wie das echte `BAPI_PO_CREATE1` — eine komplette
+**RETURN-Tabelle** zurück. Vor der Anlage läuft der Ausnahmen-Katalog
+(Abschnitt 5): alle zutreffenden Prüfungen werden gesammelt, nicht nur die
+erste. Typ **E** blockiert die Anlage (keine Bestellung, Status bleibt
+`Freigegeben`, erste E-Meldung steht in `poError`); Typ **W** warnt nur.
+Die Anlage ist idempotent: ein zweiter Aufruf liefert dieselbe
+Bestellnummer mit einer S-Meldung „bereits angelegt". Die RETURN-Tabelle
+wird im Detail als MessageStrips (E rot, W orange, S grün) angezeigt.
 
-- 状态流（提取 → 核对 → 确认 → 建单）曾因草稿表/正式表查询不一致在 `markReviewed` 处崩溃，已于 2026-12-28 修复并端到端验证通过（新建 → uploadAndExtract → markReviewed → release → createPurchaseOrder，返回模拟订单号 4500000123）。
-- `@sap/cds` 8.9.x 安装时有「版本不再支持」的弃用警告，不影响本地运行，日后可升级到新版 CDS。
+---
 
-## 数据重置
+## 3. Die fünf Beispiele
 
-想回到干净状态：停服务，删掉 `db.sqlite`，重新执行 `npx cds deploy --to sqlite:db.sqlite` 即可。
+| # | Beispiel | Inhalt | Erwartetes Ergebnis |
+|---|---|---|---|
+| **A** | Standard-Angebot | Retail Bedarf AG, Filiale Zürich HB (Werk 1000), 6 Positionen: Einkaufswagen 10 × 189.00 (Conf 0.97), Regalelement 12 × 145.00 (0.88), POS-Terminal 2 × 1'150.00 (0.93), Preisschilder-Set 50 × 6.40 (**0.66**), Tragetaschen 500 × 0.85 (**0.74**), Anlieferung 1 × 85.00 (**0.59**). Total **CHF 6'760.00**, 3 Positionen < 0.80. | Nach Bestätigung der 3 tiefen Positionen und der vollen Kette: **Bestellung wird angelegt**. Hinweis: Die RETURN-Tabelle enthält eine W-Meldung (POS-Terminal liegt 25 % über Vertragspreis, siehe Prüfung 220). |
+| **B** | Angebot mit Problemen | Retail Bedarf AG, Werk 1000, Angebot in **EUR**, Total 5'813.45. Positionen: Einkaufswagen (sauber), Gartenmöbel-Set (nicht gelistet → E 219), „Dekoration nach Absprache" als Freitext ohne Materialnummer (→ E 217), POS-Terminal zu 1'150.00 (+25 % über Vertragspreis → W 220), Tragetaschen 537 Stück (keine 100er-Einheit → E 221). | Anlage scheitert mit 3 E + 2 W. Fehlerhafte Positionen löschen/korrigieren (z. B. Tragetaschen auf 500) und erneut anlegen → **Bestellung wird angelegt**. |
+| **C** | Abgelaufen / Betrieb geschlossen | Retail Bedarf AG, **Werk 2000 Filiale Winterthur (geschlossen)**, Angebot ANG-2026-1250, gültig bis 15.12.2026 (abgelaufen), Total CHF 756.00. | Anlage scheitert mit E 213 (Betrieb geschlossen) + E 214 (Angebot abgelaufen). |
+| **D** | Neueröffnung Filiale | Projektbestellung für die Filiale Zürich HB: Regalelemente, Einkaufswagen, POS-Terminals (zum Vertragspreis 920.00), Kühlregal-Theke 4'850.00, Warensicherung EAS 4'500.00. Total **CHF 24'500.00**. | Kette läuft sauber, Anlage scheitert an E 898 (Freigabe-Limit / Kompetenzordnung) und E 216 (Filial-Budget CHF 8'000). **Keine Bestellung.** |
+| **E** | Lokaler Direktlieferant | Bäckerei Muster AG, 3 Lebensmittel-Positionen (Gipfeli, Zopf, Sandwich-Platten), Total **CHF 381.00**. Liefertermin Dienstag 05.01.2027; Sandwich-Platten fälschlich mit 8.1 % statt 2.6 % MwSt erfasst; eine Position < 0.80. | **Bestellung wird angelegt**, RETURN enthält S + W 224 (Liefertage) + W 225 (MwSt-Satz). Entspricht E-Mail MAIL-002. |
+
+Zusätzlich gibt es einen Samen-Datensatz (Bäckerei-Angebot) in
+`db/data/scan2po-PurchaseRequests.csv`.
+
+---
+
+## 4. Funktionstrennung (Segregation of Duties)
+
+Die App läuft mit Mocked Auth; das UI bietet deshalb eine Auswahl von vier
+Demo-Benutzern, deren ID als `userId` an jede Aktion übergeben und
+**serverseitig** gegen die Rolle geprüft wird. Verstösse werden mit
+`req.reject(403, …)` sofort abgebrochen (bewusst nicht `req.error`, das
+Fehler nur sammeln würde).
+
+| Benutzer | Name | Rolle | Darf |
+|---|---|---|---|
+| USER01 | Anna Erfasser | Erfasser | Antrag anlegen, Upload/Foto-Extraktion, E-Mail importieren |
+| USER02 | Peter Prüfer | Prüfer | Positionen < 0.80 bestätigen (`confirmItem`), als geprüft markieren |
+| USER03 | Laura Freigeber | Freigeber | Freigeben |
+| USER04 | Karl Einkäufer | Einkäufer | Bestellung anlegen |
+
+Regeln (Vier-Augen-Prinzip):
+
+1. **Erfasser ≠ Prüfer**: Wer den Antrag erfasst hat (`uploadedBy`), darf
+   ihn nicht selbst prüfen.
+2. **Prüfer ≠ Freigeber**: Wer geprüft hat (`reviewedBy`), darf nicht
+   selbst freigeben.
+3. **Bestellung nur durch Einkäufer** und nur aus Status `Freigegeben`.
+4. Wer welchen Schritt wann ausgeführt hat, steht in den Workflow-Feldern
+   (`uploadedBy/At`, `reviewedBy/At`, `releasedBy/At`, `poCreatedBy/At`)
+   und wird im Detail unter „Ablauf / Historie" angezeigt. Buttons werden
+   je nach Rolle und Status aktiviert/deaktiviert; Server-Fehler erscheinen
+   als MessageBox.
+
+**Technischer Hinweis (Draft-Fix):** `PurchaseRequests` ist
+`@odata.draft.enabled`. Neu angelegte Sätze liegen bis zur Aktivierung in
+der **Draft-Tabelle**, nicht in der aktiven Tabelle. Alle Custom Actions
+nutzen deshalb den Helper `findRequest` in `srv/service.js`: erst in der
+aktiven Entität suchen, dann auf die Drafts-Entität zurückfallen (inkl.
+`DraftAdministrativeData_DraftUUID` für die Draft-Positionen) und Reads/
+Updates gegen die Tabelle ausführen, in der der Satz tatsächlich liegt.
+Ohne diesen Fallback sind frisch angelegte Anträge für die Aktionen
+unsichtbar.
+
+---
+
+## 5. Ausnahmen / Fehlerszenarien (BAPI-RETURN-Katalog)
+
+Datengetriebene Prüfungen in `srv/mock-po.js` (Funktion `runChecks`) mit
+Mock-Stammdaten in `srv/mock-masterdata.js`. Werke: **1000** Filiale Zürich
+HB (offen, Restbudget CHF 8'000), **2000** Filiale Winterthur
+(geschlossen). Alle zutreffenden Zeilen werden gesammelt; jede E-Zeile
+verhindert die Anlage.
+
+| Nr. | Typ | Auslöser | Meldung (Kurzform) |
+|---|---|---|---|
+| 212 | E | Lieferantenname enthält „gesperrt" | Lieferant ist gesperrt – Bestellung kann nicht angelegt werden |
+| 213 | E | Werk/Filiale geschlossen (Werk 2000) | Betrieb … ist geschlossen — keine Bestellung möglich |
+| 214 | E | `quoteValidTo` („Gültig bis") liegt in der Vergangenheit | Angebot abgelaufen — neues Angebot anfordern |
+| 215 | E | Gesamtbetrag < CHF 150 (Mindestbestellwert) | Mindestbestellwert des Lieferanten nicht erreicht |
+| 216 | E | Gesamtbetrag > Restbudget der Filiale (CHF 8'000) | Budget der Filiale überschritten |
+| 217 | E | Position ohne Materialnummer (Freitext) | Position ohne Materialnummer — Materialstamm prüfen |
+| 218 | E | Materialnummer nicht in den Mock-Stammdaten | Material nicht im Materialstamm gefunden |
+| 219 | E | Material für das Werk nicht gelistet (z. B. Gartenmöbel-Set 100008) | Material für Filiale … nicht gelistet |
+| 220 | W | Angebotspreis > 10 % über Vertragspreis (POS-Terminal: 1'150.00 vs. 920.00 = +25 %) | Preisabweichung … % über Vertragspreis |
+| 221 | E | Menge nicht durch Verpackungseinheit teilbar (Tragetaschen 100005: nur 100er-Einheiten) | Nur in Verpackungseinheiten zu 100 bestellbar |
+| 222 | E | Saisonal gelistetes Material ausserhalb 01.11.–31.12. (Weihnachtsbaum 100007, Prüfung gegen den Liefertermin) | Nur saisonal gelistet (01.11.–31.12.) |
+| 223 | W | Angebotswährung ≠ CHF (z. B. EUR in Beispiel B) | Angebot in EUR — Bestellung erfolgt in CHF, Kurs prüfen |
+| 224 | W | Lieferant Bäckerei und Liefertermin nicht Mo/Mi/Fr | Lieferant liefert nur Mo/Mi/Fr — Liefertermin prüfen |
+| 225 | W | Lebensmittel-Position mit MwSt ≠ 2.6 % | MwSt-Satz prüfen: Lebensmittel 2.6 % erwartet |
+| 898 | E | Gesamtbetrag > CHF 10'000 (Freigabe-Limit) | Überschreitet das Freigabe-Limit — Freigabe durch Leiter Einkauf erforderlich (Kompetenzordnung) |
+
+Erfolgsmeldung: S / BAPI / 001 „Bestellung … erfolgreich angelegt
+(BAPI_PO_CREATE1, Mock)". Idempotenz: S / BAPI / 002.
+
+---
+
+## 6. Realitätsbezug Retail
+
+Der Ablauf **Angebot → Prüfung → Freigabe → Bestellung** ist im
+Detailhandel real — für den **indirekten Einkauf und Projektbedarf**
+(Tail Spend):
+
+- **Neueröffnungen und Umbauten** von Filialen (Ladenbau, Kühlung,
+  POS/IT, Sicherheit) werden projektweise per Angebot beschafft.
+- **Lokale Direktlieferanten** (Bäckerei, Metzgerei, Blumen, regionale
+  Produkte) liefern direkt an die Filiale und offerieren per PDF/Papier.
+- **Dienstleistungen** (Reinigung, Reparaturen, Winterdienst, Wartung)
+  laufen über Angebote mit Genehmigungskette.
+- **Saison- und Aktionskäufe** sind zeitkritisch und oft nicht
+  katalogisiert.
+
+Die **Warennachbestellung** (Handelsware) funktioniert dagegen anders:
+Sie läuft automatisiert über Prognose und Auto-Disposition aus dem
+Verteilzentrum — ohne Angebot und ohne manuelle Genehmigung. Dieses
+Szenario bildet die App bewusst **nicht** ab; sie modelliert die
+indirekte, projektbezogene Seite des Einkaufs, in der Papier- und
+PDF-Angebote kleiner Lieferanten ohne Systemanbindung („Long Tail")
+in einen strukturierten SAP-Prozess überführt werden.
+
+---
+
+## 7. Produktiv-Architektur (Zielbild)
+
+So würde dieselbe Lösung produktiv auf der SAP BTP betrieben — die
+Ablauflogik bleibt gleich, die Mocks werden durch echte Services ersetzt:
+
+- **Einstieg**: Tile in **SAP Mobile Start / SAP Build Work Zone**;
+  Filialpersonal erfasst Angebote mobil (Foto), der Einkauf arbeitet am
+  Desktop. Anmeldung per **SAP Cloud Identity Services (IAS)** mit
+  echten Identitäten und Rollen statt Demo-Benutzern.
+- **E-Mail-Eingang**: **SAP Integration Suite** überwacht das
+  Einkaufs-Postfach (Mail-Adapter / Microsoft Graph), trennt Anhänge ab,
+  dedupliziert über die Message-ID und übergibt sie an die Pipeline.
+- **Extraktion**: **SAP Document Extraction** (echte KI) ersetzt
+  `mock-dox.js`; lieferantenspezifische Templates verbessern die
+  Erkennungsrate, tiefe Konfidenzen steuern weiterhin die manuelle
+  Prüfung.
+- **Prüfungen gegen S/4 in Echtzeit** über freigegebene APIs statt
+  Mock-Stammdaten: Lieferantenstatus (Business Partner, inkl. Sperren),
+  Materialstamm und **Listung**, Vertragspreise aus Rahmenverträgen,
+  Budget aus dem Controlling.
+- **Bestellanlage**: Aufruf der **API_PURCHASEORDER_PROCESS_SRV**
+  (OData-API über `BAPI_PO_CREATE1`) im S/4-System — echte Bestellnummer,
+  danach Wareneingang, Rechnungsprüfung und Zahlung im Kernsystem.
+- **Genehmigung**: Freigabeworkflow in **SAP Build Process Automation**,
+  Aufgaben im **SAP Task Center**; die Wertgrenzen der Kompetenzordnung
+  bestimmen den Genehmiger automatisch, das Vier-Augen-Prinzip wird über
+  die IAS-Identitäten erzwungen.
+- **Ereignisse & Betrieb**: **SAP Event Mesh** publiziert Ereignisse
+  (Bestellung angelegt, Anlage fehlgeschlagen, Limit überschritten),
+  **Alert Notification** und ein Ausnahme-Cockpit stellen sicher, dass
+  Fehler nicht liegen bleiben.
+- **Dokumente & Audit**: Originalbelege liegen im **SAP Document
+  Management Service** und sind mit dem Antrag verknüpft; das
+  Workflow-Protokoll (wer, was, wann) dient als revisionsfähiges
+  Audit-Log.
+
+---
+
+## 8. Projektstruktur (Auszug)
+
+| Datei | Inhalt |
+|---|---|
+| `db/schema.cds` | Datenmodell: `PurchaseRequests`, `PurchaseRequestItems`, `EmailInbox` (nicht persistent) |
+| `srv/service.cds` | Service-Definition mit Aktionen (`uploadAndExtract`, `confirmItem`, `markReviewed`, `release`, `createPurchaseOrder`, `importEmail`) |
+| `srv/service.js` | Aktions-Logik, Rollenprüfung, `findRequest` (Draft-Fallback) |
+| `srv/mock-dox.js` | Mock der Dokumenten-Extraktion (5 Beispiel-Varianten) |
+| `srv/mock-po.js` | BAPI-Simulation inkl. RETURN-Ausnahmen-Katalog |
+| `srv/mock-masterdata.js` | Mock-Stammdaten: Filialen, Materialien, Listung, Vertragspreise, Limiten |
+| `srv/mock-mail.js` | Mock-Postfach (3 Fixture-Mails, Import-Status) |
+| `app/review/webapp/` | SAPUI5-App (Listen-, Detail- und Postfach-View) |
+| `app/review/webapp/sample/beispielrechnung.pdf` | Beispiel-Angebot A als PDF |
+| `examples/po-payload-example.json` | Beispiel einer PO-Payload |
+
+Alle Daten sind fiktive Beispieldaten („(Beispiel)"), keine echten
+Firmen- oder Personendaten.

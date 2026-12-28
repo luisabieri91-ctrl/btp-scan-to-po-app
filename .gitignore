@@ -1,3 +1,6 @@
 node_modules/
 db.sqlite
-*.log
+gen/
+mta_archives/
+*.mtar
+.env

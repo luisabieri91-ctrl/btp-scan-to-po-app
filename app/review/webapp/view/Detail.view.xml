@@ -1,25 +1,44 @@
-<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:f="sap.ui.layout.form"
+<mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:f="sap.ui.layout.form" xmlns:core="sap.ui.core"
   controllerName="scan2po.review.controller.Detail" displayBlock="true">
-  <!-- PLATZHALTER – Kern des Apps: links PDF-Vorschau, rechts extrahierte Felder.
-       Felder mit confidence &lt; 0.80 erhalten ValueState="Warning". -->
+  <!-- Kern des Apps: links Original-Beleg (Angebot), rechts extrahierte Felder.
+       Felder mit confidence &lt; 0.80 werden gelb markiert und muessen vom
+       Pruefer einzeln bestaetigt werden. Kopf- und Positionsfelder sind im
+       Entwurf editierbar (F6); die Positionssumme wird bei Mengen-/Preis-
+       Aenderungen automatisch nachgerechnet. -->
   <Page title="Antrag pruefen" showNavButton="true" navButtonPress=".onNavBack">
+    <headerContent>
+      <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
+        tooltip="Aktiver Demo-Benutzer (Funktionstrennung)">
+        <core:Item key="USER01" text="Anna Erfasser (USER01) – Erfasser"/>
+        <core:Item key="USER02" text="Peter Prüfer (USER02) – Prüfer"/>
+        <core:Item key="USER03" text="Laura Freigeber (USER03) – Freigeber"/>
+        <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
+      </Select>
+    </headerContent>
+    <MessageStrip type="Information" showIcon="true" class="sapUiSmallMargin"
+      text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (Karl, USER04). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
     <HBox fitContainer="true">
-      <!-- Links: Original-Beleg (spaeter PDFViewer / iframe auf sourceFile).
-           Bei Foto-Eingang ist das die gemergte PDF, die Fotos bleiben Anhang. -->
-      <VBox width="45%" class="sapUiSmallMargin">
-        <Title text="Original-Beleg (PDF oder Foto)" level="H3"/>
-        <Text text="Vorschau hier einbetten (sourceFileName: {sourceFileName})"/>
+      <!-- Links: Original-Beleg. Bei Foto-Eingang ist das die gemergte PDF. -->
+      <VBox width="40%" class="sapUiSmallMargin">
+        <Title text="Original-Beleg (Angebot als PDF oder Foto)" level="H3"/>
+        <Text text="Datei: {sourceFileName}"/>
+        <Link text="Integriertes Beispiel-Angebot öffnen (PDF)" href="sample/beispielrechnung.pdf" target="_blank"/>
       </VBox>
-      <!-- Rechts: Kopfdaten + Positionen, alle Felder editierbar (F6) -->
-      <VBox width="55%" class="sapUiSmallMargin">
+      <!-- Rechts: Kopfdaten + Positionen -->
+      <VBox width="60%" class="sapUiSmallMargin">
         <Title text="Extrahierte Daten" level="H3"/>
         <f:SimpleForm editable="true" layout="ResponsiveGridLayout">
           <Label text="Lieferant"/><Input value="{supplierName}"/>
+          <Label text="Filiale"/><Input value="{storeName}"/>
+          <Label text="Werk (Filiale)"/><Text text="{plant}"/>
           <Label text="Angebotsnummer"/><Input value="{quoteNumber}"/>
+          <Label text="Angebotsdatum"/><DatePicker value="{quoteDate}"/>
+          <Label text="Gültig bis"/><DatePicker value="{quoteValidTo}"/>
           <Label text="Waehrung"/><Input value="{currency}"/>
           <Label text="Gesamtbetrag"/><Input value="{totalAmount}" type="Number"/>
-          <Label text="Lieferdatum"/><DatePicker value="{deliveryDate}"/>
-          <Label text="Quelle"/><Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : 'PDF-Upload'}"/>
+          <Label text="Voraussichtlicher Liefertermin"/><DatePicker value="{deliveryDate}"/>
+          <Label text="Lieferbedingungen"/><Input value="{paymentTerms}"/>
+          <Label text="Quelle"/><Text text="{= ${sourceType} === 'Photo' ? 'Foto-Aufnahme' : (${sourceType} === 'Email' ? 'E-Mail-Eingang' : 'PDF-Upload')}"/>
           <Label text="Seiten / Fotos"/><Text text="{pageCount}"/>
           <Label text="Status"/><ObjectStatus text="{status}"/>
           <Label text="PO-Nummer"/><Text text="{poNumber}"/>
@@ -31,26 +50,52 @@
             <Column><Text text="Menge"/></Column>
             <Column><Text text="Einzelpreis"/></Column>
             <Column><Text text="Gesamt"/></Column>
-            <Column><Text text="Confidence"/></Column>
+            <Column><Text text="MwSt %"/></Column>
+            <Column><Text text="Confidence / Prüfung"/></Column>
           </columns>
           <items>
             <ColumnListItem>
               <cells>
                 <Input value="{materialText}"/>
-                <Input value="{quantity}" type="Number"/>
-                <Input value="{unitPrice}" type="Number"/>
+                <Input value="{quantity}" type="Number" change=".onItemFieldChange"/>
+                <Input value="{unitPrice}" type="Number" change=".onItemFieldChange"/>
                 <Text text="{totalPrice}"/>
-                <ObjectStatus text="{confidence}"
-                  state="{= ${confidence} &lt; 0.8 ? 'Warning' : 'Success'}"/>
+                <Text text="{vatRate}"/>
+                <VBox>
+                  <ObjectStatus text="{confidence}"
+                    state="{= ${confidence} &lt; 0.8 ? 'Warning' : 'Success'}"/>
+                  <Button text="Bestätigen" icon="sap-icon://accept" type="Attention"
+                    press=".onConfirmItem"
+                    visible="{= ${confidence} &lt; 0.8 &amp;&amp; ${confirmed} !== true}"/>
+                  <ObjectStatus text="Bestätigt" state="Success" icon="sap-icon://accept"
+                    visible="{= ${confidence} &lt; 0.8 &amp;&amp; ${confirmed} === true}"/>
+                </VBox>
               </cells>
             </ColumnListItem>
           </items>
         </Table>
-        <HBox>
-          <Button text="Als geprueft markieren" press=".onMarkReviewed"/>
-          <Button text="Freigeben" press=".onRelease" type="Emphasized"/>
-          <Button text="Bestellung anlegen (Mock)" press=".onCreatePO" type="Accept"/>
+        <VBox id="bapiMessages" class="sapUiSmallMarginTop"/>
+        <HBox class="sapUiSmallMarginTop">
+          <Button text="Als geprueft markieren" press=".onMarkReviewed"
+            enabled="{= ${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf'}"/>
+          <Button text="Freigeben" press=".onRelease" type="Emphasized"
+            enabled="{= ${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft'}"/>
+          <Button text="Bestellung anlegen (BAPI, Mock)" press=".onCreatePO" type="Accept"
+            enabled="{= ${session>/currentRole} === 'Einkaeufer' &amp;&amp; ${status} === 'Freigegeben'}"/>
         </HBox>
+        <Title text="Ablauf / Historie" level="H3" class="sapUiMediumMarginTop"/>
+        <f:SimpleForm editable="false" layout="ResponsiveGridLayout">
+          <Label text="Erfasst"/>
+          <HBox><Text text="{path: 'createdBy', formatter: '.fmtUser'}"/><Text text="{path: 'createdAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
+          <Label text="Angebot extrahiert (Erfasser)"/>
+          <HBox><Text text="{path: 'uploadedBy', formatter: '.fmtUser'}"/><Text text="{path: 'uploadedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
+          <Label text="Geprüft (Prüfer)"/>
+          <HBox><Text text="{path: 'reviewedBy', formatter: '.fmtUser'}"/><Text text="{path: 'reviewedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
+          <Label text="Freigegeben (Freigeber)"/>
+          <HBox><Text text="{path: 'releasedBy', formatter: '.fmtUser'}"/><Text text="{path: 'releasedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
+          <Label text="Bestellung angelegt (Einkäufer)"/>
+          <HBox><Text text="{path: 'poCreatedBy', formatter: '.fmtUser'}"/><Text text="{path: 'poCreatedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
+        </f:SimpleForm>
       </VBox>
     </HBox>
   </Page>

@@ -1,23 +1,45 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
   controllerName="scan2po.review.controller.List" displayBlock="true">
-  <!-- Startseite mit den zwei Eingängen (F1 / F1a):
+  <!-- Startseite mit den zwei Eingaengen (F1 / F1a):
        - "Foto aufnehmen": verstecktes File-Input mit capture="environment"
-         -> öffnet auf dem Handy die Rückkamera, Mehrfachauswahl = mehrseitiger
-         Beleg (F1b). Auf dem Desktop fällt es auf die Bildauswahl zurück.
-       - "PDF hochladen": klassischer Datei-Dialog, accept nur PDF.
-       Beide Eingänge laufen danach in dieselbe Extraktions-Pipeline (F1c/F2).
+         -> oeffnet auf dem Handy die Rueckkamera, Mehrfachauswahl = mehrseitiger
+         Beleg (F1b). Auf dem Desktop faellt es auf die Bildauswahl zurueck.
+       - "PDF hochladen": Menue-Button mit eigener Datei ODER der integrierten
+         Beispiel-Angebots-PDF (kein Dateizugriff noetig).
+       Beide Eingaenge laufen danach in dieselbe Extraktions-Pipeline (F1c/F2).
        Die Inputs sind reine HTML-Elemente (core:HTML), die Change-Events
-       hängt der List-Controller nach dem Rendering daran. -->
+       haengt der List-Controller nach dem Rendering daran.
+       Rechts oben: Demo-Benutzer wechseln (Funktionstrennung). -->
   <Page title="Meine Antraege">
     <headerContent>
+      <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
+        tooltip="Aktiver Demo-Benutzer (Funktionstrennung)">
+        <core:Item key="USER01" text="Anna Erfasser (USER01) – Erfasser"/>
+        <core:Item key="USER02" text="Peter Prüfer (USER02) – Prüfer"/>
+        <core:Item key="USER03" text="Laura Freigeber (USER03) – Freigeber"/>
+        <core:Item key="USER04" text="Karl Einkäufer (USER04) – Einkäufer"/>
+      </Select>
+      <Button text="E-Mail-Eingang" icon="sap-icon://inbox" press=".onInboxPress"/>
       <Button text="Foto aufnehmen" icon="sap-icon://camera" type="Emphasized" press=".onPhotoPress"/>
-      <Button text="PDF hochladen" icon="sap-icon://upload" press=".onPdfPress"/>
+      <MenuButton text="PDF hochladen" icon="sap-icon://upload">
+        <menu>
+          <Menu>
+            <MenuItem text="Eigene PDF wählen…" icon="sap-icon://document" press=".onPdfPress"/>
+            <MenuItem text="Beispiel A: Standard-Angebot" icon="sap-icon://example-projects" press=".onSampleA"/>
+            <MenuItem text="Beispiel B: Angebot mit Problemen" icon="sap-icon://alert" press=".onSampleB"/>
+            <MenuItem text="Beispiel C: Abgelaufen / Betrieb geschlossen" icon="sap-icon://locked" press=".onSampleC"/>
+            <MenuItem text="Beispiel D: Neueröffnung Filiale" icon="sap-icon://building" press=".onSampleD"/>
+            <MenuItem text="Beispiel E: Lokaler Direktlieferant (Bäckerei)" icon="sap-icon://retail-store" press=".onSampleE"/>
+          </Menu>
+        </menu>
+      </MenuButton>
     </headerContent>
     <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
     <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
     <Table items="{/PurchaseRequests}" headerText="PurchaseRequests">
       <columns>
         <Column><Text text="Lieferant"/></Column>
+        <Column><Text text="Filiale"/></Column>
         <Column><Text text="Betrag"/></Column>
         <Column><Text text="Status"/></Column>
         <Column><Text text="Quelle"/></Column>
@@ -27,9 +49,10 @@
         <ColumnListItem type="Navigation">
           <cells>
             <Text text="{supplierName}"/>
+            <Text text="{storeName}"/>
             <Text text="{totalAmount} {currency}"/>
             <ObjectStatus text="{status}"/>
-            <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : 'PDF'}"/>
+            <Text text="{= ${sourceType} === 'Photo' ? 'Foto (' + ${pageCount} + ')' : (${sourceType} === 'Email' ? 'E-Mail' : 'PDF')}"/>
             <Text text="{poNumber}"/>
           </cells>
         </ColumnListItem>
