@@ -94,13 +94,27 @@ sap.ui.define([
     // Editierbar sind Menge/Einzelpreis (und wie bisher der Material-
     // text) NUR im Status Entwurf; die View zeigt dafuer Eingabefelder
     // statt Text (detail>/itemsEditable). Alle Aenderungen sammeln sich
-    // in der Update-Gruppe "itemChanges" der Tabellen-Bindung und gehen
-    // erst per "Änderungen speichern" (submitBatch) an den Server.
+    // lokal in der Update-Gruppe "itemChanges" der Tabellen-Bindung
+    // (kein Auto-Submit) und gehen erst per "Änderungen speichern" an
+    // den Server – als Aktion correctItems, nicht als Positions-PATCH:
+    // Das OData-V4-Modell submittet keine Aenderungen an Kind-Entitaeten
+    // eines aktiven Draft-Wurzelknotens (submitBatch bleibt haengen).
     _syncItemsEditable: function () {
       var oCtx = this.getView().getBindingContext();
       var sStatus = oCtx ? oCtx.getProperty("status") : null;
-      this.getView().getModel("detail")
-        .setProperty("/itemsEditable", sStatus === "Entwurf");
+      var oDetail = this.getView().getModel("detail");
+      if (sStatus == null && oCtx && oCtx.requestObject) {
+        // Kontext gesetzt, Daten aber noch nicht geladen (das Change-
+        // Event der Element-Bindung kann vor dem Anhaengen des Listeners
+        // feuern): Sobald das Objekt da ist, erneut synchronisieren.
+        var that = this;
+        oCtx.requestObject().then(function () {
+          oDetail.setProperty("/itemsEditable",
+            oCtx.getProperty("status") === "Entwurf");
+        }).catch(function () { /* Status bleibt nicht-editierbar */ });
+        return;
+      }
+      oDetail.setProperty("/itemsEditable", sStatus === "Entwurf");
     },
 
     _updateSaveState: function () {
@@ -115,28 +129,55 @@ sap.ui.define([
       oTable.getItems().forEach(function (oRow) { oRow.setHighlight("None"); });
     },
 
-    // Alle offenen Positions-Aenderungen speichern (ein $batch). Der
-    // Server rechnet Summen nach und validiert; Erfolg -> Kopf-Refresh
-    // (Gesamtbetrag, Summenzeile und Ausnahmen kommen frisch vom
-    // Server). Ablehnung -> echte deutsche Server-Meldung im Dialog
-    // und alle Zellen auf den zuletzt gespeicherten Stand zurueck
-    // (resetChanges der Gruppe), DB bleibt unveraendert.
+    // Alle offenen Positions-Aenderungen speichern (eine Aktion). Der
+    // Server rechnet Summen nach und validiert; Erfolg -> Kopf- und
+    // Tabellen-Refresh (Gesamtbetrag, Summenzeile und Ausnahmen kommen
+    // frisch vom Server). Ablehnung -> echte deutsche Server-Meldung
+    // im Dialog und alle Zellen auf den zuletzt gespeicherten Stand
+    // zurueck (resetChanges der Gruppe), DB bleibt unveraendert.
     onSaveItems: function () {
       var oModel = this.getView().getModel();
       var oReqCtx = this.getView().getBindingContext();
+      var oTable = this.byId("itemsTable");
       var that = this;
-      oModel.submitBatch("itemChanges").then(function () {
-        that._dirtyItemIds.clear();
-        that._clearRowHighlights();
-        that._updateSaveState();
-        MessageToast.show("Änderungen gespeichert");
-        if (oReqCtx) { oReqCtx.refresh(); }
-      }).catch(function (e) {
-        MessageBox.error(fnErrorText(e));
+      if (!oReqCtx || !oTable) { return; }
+      // Korrekturen aus den Zeilen-Kontexten der geaenderten Positionen
+      // zusammenstellen; die Werte stehen als offene Aenderungen in der
+      // Update-Gruppe "itemChanges" auf den Kontexten.
+      var aCorrections = [];
+      oTable.getItems().forEach(function (oRow) {
+        var oCtx = oRow.getBindingContext();
+        if (oCtx && that._dirtyItemIds.has(oCtx.getProperty("ID"))) {
+          aCorrections.push({
+            itemID: oCtx.getProperty("ID"),
+            quantity: Number(oCtx.getProperty("quantity")),
+            unitPrice: Number(oCtx.getProperty("unitPrice")),
+            materialText: oCtx.getProperty("materialText")
+          });
+        }
+      });
+      if (!aCorrections.length) { return; }
+      var oAction = oModel.bindContext("/correctItems(...)", oReqCtx);
+      oAction.setParameter("requestID", oReqCtx.getProperty("ID"));
+      oAction.setParameter("corrections", aCorrections);
+      // Offene Modell-Aenderungen verwerfen und den Kopf-Kontext neu
+      // laden – sein Refresh zieht die Kind-Bindungen (Positionen,
+      // Ausnahmen) mit; ein direktes refresh() auf der relativen
+      // Items-Bindung lehnt das V4-Modell ab ("Refresh on this binding
+      // is not supported").
+      var fnRevert = function () {
         if (oModel.resetChanges) { oModel.resetChanges("itemChanges"); }
         that._dirtyItemIds.clear();
         that._clearRowHighlights();
         that._updateSaveState();
+        if (oReqCtx) { oReqCtx.refresh(); }
+      };
+      oAction.execute().then(function () {
+        fnRevert();
+        MessageToast.show("Änderungen gespeichert");
+      }).catch(function (e) {
+        MessageBox.error(fnErrorText(e));
+        fnRevert();
         that._updateItemsTotal();
       });
     },
