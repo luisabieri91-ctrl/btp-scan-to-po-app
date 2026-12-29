@@ -222,8 +222,6 @@ The exact account-day sequence is documented in `LOCAL_RUN.md` (§10).
 `better-sqlite3` module fails to build there.)
 
 ```bash
-git clone https://github.com/luisabieri91-ctrl/btp-scan-to-po-app.git
-cd btp-scan-to-po-app
 npm install
 npm run deploy:sqlite   # npx cds deploy --to sqlite:db.sqlite, incl. seed data
 npm start               # CAP server on http://localhost:4004
@@ -231,7 +229,6 @@ npm start               # CAP server on http://localhost:4004
 
 Then open:
 
-- Launchpad home (all three fronts): <http://localhost:4004/home/webapp/index.html>
 - Freestyle review app: <http://localhost:4004/review/webapp/index.html>
 - Fiori Elements app: <http://localhost:4004/fiori-elements/webapp/index.html>
 - Analytical List Page: <http://localhost:4004/analytics/webapp/index.html>
@@ -257,7 +254,6 @@ srv/xlsx-export.js         Server-side Excel export of a request
 app/review/webapp/         Freestyle SAPUI5 app (SmartTable list, detail, inbox)
 app/fiori-elements/        Fiori Elements app (annotations only + e-mail extension)
 app/analytics/             Analytical List Page app (annotations only)
-app/home/webapp/           Launchpad start page (three tiles, links to all fronts)
 docs/architecture.svg      Layered architecture diagram (three fronts, one foundation)
 docs/three-frontends.md    The three front patterns in detail (roles, flows, limits)
 approuter/                 SAP AppRouter (routes for the two transactional UIs + OData)
@@ -300,3 +296,9 @@ Destination/Cloud Connector, HANA Cloud, XSUAA-Rollen) ist als Zielbild
 beschrieben und das BTP-Deployment ist verpackt und lokal validiert.
 Start: Node 22 LTS, `npm install`, `npm run deploy:sqlite`, `npm start` —
 Details in `LOCAL_RUN.md`.
+
+## Development note
+
+Architecture, business logic and the validation rules of this project were defined by me. The code was created with AI assistance (AI assistants and GitHub Copilot) and was reviewed, tested and accepted by me.
+
+*Architektur, Fachlogik und Regeln stammen von mir; der Code ist KI-gestützt entstanden und von mir geprüft und abgenommen.*
