@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan-to-PO – Startseite</title>
+<style>
+  :root{
+    --bg:#f5f6f7;            /* Horizon Hintergrund */
+    --tile:#ffffff;
+    --text:#32363a;          /* sapTextColor */
+    --muted:#6a6d70;         /* sapContent_LabelColor */
+    --accent:#0a6ed1;        /* Horizon Informations-/Linkfarbe */
+    --accent-dark:#0854a0;
+    --border:#d9d9d9;
+    --shadow:0 0 0 1px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.08);
+    --shadow-hover:0 0 0 1px rgba(10,110,209,.35), 0 6px 18px rgba(0,0,0,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"72","72full",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--text);
+    -webkit-font-smoothing:antialiased;
+  }
+  .shellbar{
+    display:flex; align-items:center; gap:.75rem;
+    background:#fff; border-bottom:1px solid var(--border);
+    padding:.65rem 1.5rem;
+  }
+  .shellbar .logo{
+    width:2rem; height:2rem; border-radius:.375rem; flex:0 0 auto;
+    background:var(--accent); color:#fff;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .shellbar .appname{font-size:1rem; font-weight:700}
+  .shellbar .service{margin-left:auto; font-size:.8125rem; color:var(--muted)}
+  main{max-width:72rem; margin:0 auto; padding:2.25rem 1.5rem 3rem}
+  h1{font-size:1.75rem; font-weight:300; margin:0 0 .25rem}
+  .subtitle{font-size:1.05rem; color:var(--accent-dark); font-weight:600; margin:0 0 .5rem}
+  .intro{color:var(--muted); font-size:.9375rem; line-height:1.5; max-width:46rem; margin:0 0 1rem}
+  .summary{
+    display:flex; flex-wrap:wrap; gap:.5rem 1.5rem; align-items:baseline;
+    font-size:.875rem; color:var(--text); margin:0 0 2rem;
+  }
+  .summary b{font-size:1.125rem; font-weight:700}
+  .summary span{color:var(--muted)}
+  .tiles{
+    display:grid; gap:1rem;
+    grid-template-columns:repeat(3, 1fr);
+  }
+  @media (max-width:56rem){ .tiles{grid-template-columns:1fr} }
+  a.tile{
+    display:flex; flex-direction:column; text-decoration:none; color:var(--text);
+    background:var(--tile); border-radius:.5rem; box-shadow:var(--shadow);
+    padding:1.25rem 1.25rem 1rem; min-height:13.5rem;
+    transition:box-shadow .15s ease, transform .15s ease;
+  }
+  a.tile:hover{box-shadow:var(--shadow-hover); transform:translateY(-2px)}
+  a.tile:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .tile .icon{
+    width:2.5rem; height:2.5rem; border-radius:.5rem; margin-bottom:.875rem;
+    background:#eaf3fc; color:var(--accent);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tile h2{font-size:1.125rem; font-weight:700; margin:0 0 .125rem}
+  .tile .role{font-size:.8125rem; font-weight:600; color:var(--accent-dark); margin:0 0 .625rem}
+  .tile .desc{font-size:.875rem; line-height:1.5; color:var(--muted); margin:0; flex:1 0 auto}
+  .tile .foot{
+    margin-top:1rem; padding-top:.75rem; border-top:1px solid var(--border);
+    font-size:.8125rem; color:var(--muted);
+    display:flex; justify-content:space-between; align-items:baseline; gap:.5rem;
+  }
+  .tile .foot .kpi{font-size:1.25rem; font-weight:300; color:var(--text)}
+  .tile .foot .go{color:var(--accent); font-weight:600; white-space:nowrap}
+  footer{
+    max-width:72rem; margin:0 auto; padding:0 1.5rem 2rem;
+    font-size:.8125rem; color:var(--muted); line-height:1.5;
+  }
+</style>
+</head>
+<body>
+  <div class="shellbar">
+    <div class="logo" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+    </div>
+    <div class="appname">Scan-to-PO</div>
+    <div class="service">CAP-Service: ScanToPoService</div>
+  </div>
+
+  <main>
+    <h1>Scan-to-PO – Startseite</h1>
+    <p class="subtitle">Ein Fundament, drei Fronten</p>
+    <p class="intro">
+      Ein CAP-Backend, ein Datenmodell, ein Prozess – Angebot erfassen, prüfen,
+      freigeben, Bestellung anlegen. Nur die Oberfläche wechselt, weil Verwaltung,
+      operative Front und Management unterschiedliche Arbeit haben.
+      Wählen Sie die App für Ihre Rolle:
+    </p>
+    <p class="summary">
+      <span><b>17</b> Anträge</span>
+      <span><b>CHF 19'075</b> Gesamtvolumen</span>
+      <span><b>11</b> Filialen</span>
+    </p>
+
+    <div class="tiles">
+      <a class="tile" href="../../fiori-elements/webapp/index.html">
+        <div class="icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3.5 6h.01"/><path d="M3.5 12h.01"/><path d="M3.5 18h.01"/></svg>
+        </div>
+        <h2>List Report</h2>
+        <p class="role">Verwaltung · Sachbearbeitung — Fiori Elements</p>
+        <p class="desc">
+          Der Transaktions-Arbeitsplatz: Angebote prüfen, freigeben und
+          Bestellungen anlegen. List Report und Object Page, vollständig aus
+          Annotationen generiert – der Standard für den Arbeitsalltag.
+        </p>
+        <div class="foot"><span>Prüfen → Freigeben → Bestellung</span><span class="go">Öffnen ›</span></div>
+      </a>
+
+      <a class="tile" href="../../review/webapp/index.html">
+        <div class="icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="M15 5l4 4"/></svg>
+        </div>
+        <h2>UI5 Freestyle</h2>
+        <p class="role">Operative Front — handgebautes UI5</p>
+        <p class="desc">
+          Das Arbeitsblatt für alles, was nicht ins Standardraster passt:
+          Foto- und PDF-Erfassung, Visual Filter über der Liste, Editieren
+          direkt in der Zelle und die E-Mail-Rückfrage an den Lieferanten.
+        </p>
+        <div class="foot"><span>Erfassen → Bearbeiten → Rückfragen</span><span class="go">Öffnen ›</span></div>
+      </a>
+
+      <a class="tile" href="../../analytics/webapp/index.html">
+        <div class="icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18"/><path d="M8 17v-6"/><path d="M13 17V7"/><path d="M18 17v-9"/></svg>
+        </div>
+        <h2>Analytical List Page</h2>
+        <p class="role">Management · Controlling — nur lesend</p>
+        <p class="desc">
+          Die Übersicht für den Überblick: Summen nach Filiale, Lieferant,
+          Status und Quelle. Balken anklicken – und die Tabelle darunter
+          filtert sich auf genau den Ausschnitt.
+        </p>
+        <div class="foot"><span class="kpi">17 Anträge · CHF 19'075</span><span class="go">Öffnen ›</span></div>
+      </a>
+    </div>
+  </main>
+
+  <footer>
+    Alle drei Fronten laufen auf demselben CAP-Service (ScanToPoService) und
+    denselben Daten. Demo-Prototyp: Extraktion (Document Information Extraction)
+    und Bestellanlage (BAPI_PO_CREATE1) sind simuliert; produktiv wären es der
+    DOX-Service und die S/4-Schnittstelle API_PURCHASEORDER_PROCESS_SRV.
+  </footer>
+</body>
+</html>

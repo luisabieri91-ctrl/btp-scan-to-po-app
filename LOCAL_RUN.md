@@ -2187,3 +2187,80 @@ Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
 
 **Rollback-Punkt:** Commit `e6080e17` (Stand nach Abschnitt 24) —
 die drei ALP-Dateien von dort zurückholen genügt.
+
+---
+
+## 26. Launchpad-Startseite als vierter Einstieg (2026-12-29)
+
+**Anlass:** Vorgabe der Anwenderin (18:51 Uhr): ein gemeinsames
+Hauptmenü für die drei Frontends – eine Startseite mit drei
+Modulen (List / UI5 / Analytic), Klick führt in die jeweilige App.
+
+**Neu:** `app/home/webapp/index.html` – eine rein statische Seite
+(kein UI5-Bootstrap, kein Service-/Modell-Eingriff). CAP liefert
+den `app/`-Ordner statisch aus, die Seite braucht keine Konfigu-
+ration. **URL: <http://localhost:4004/home/webapp/index.html>**
+
+**Aufbau (Fiori-Launchpad-Anmutung, Horizon-hell):**
+- Shellbar-Zeile „Scan-to-PO" + Hinweis auf den CAP-Service
+- Titel „Scan-to-PO – Startseite", Untertitel „Ein Fundament,
+  drei Fronten", ein erklärender Satz zum gemeinsamen Backend
+- Summenzeile aus der Seed-Baseline: **17 Anträge · CHF 19'075
+  Gesamtvolumen · 11 Filialen** (keine neuen Zahlen erfunden)
+- Drei ganzflächig klickbare Kacheln (schmaler Viewport: unter-
+  einander gestapelt):
+  1. **List Report** – Verwaltung · Sachbearbeitung (Fiori
+     Elements), Fußzeile „Prüfen → Freigeben → Bestellung"
+  2. **UI5 Freestyle** – Operative Front (handgebautes UI5),
+     Fußzeile „Erfassen → Bearbeiten → Rückfragen"
+  3. **Analytical List Page** – Management · Controlling (nur
+     lesend), KPI-Fußzeile „17 Anträge · CHF 19'075"
+- Fußnote mit der ehrlichen Einordnung: Extraktion und BAPI
+  simuliert, produktiv DOX bzw. API_PURCHASEORDER_PROCESS_SRV.
+
+**Link-Lektion (empirisch):** Die Kacheln verlinken relativ mit
+`../../<app>/webapp/index.html`. Ein einfaches `../` reicht
+**nicht**: Die Seite liegt unter `/home/webapp/`, ein `../`
+landet in `/home/` → 404 („Cannot GET /home/review/..."), im
+Headless-Test so aufgetreten und korrigiert. Mit `../../` stimmt
+die Geschwister-Struktur lokal (cds-serve) und entspricht dem
+AppRouter-Muster (`^/<app>/(.*)$`-Routen auf gleicher Ebene).
+
+**Verifikation (Headless-Echtrender, Port 4009, Proxy-CDN):**
+- Startseite rendert (Desktop + schmal gestapelt), drei Kacheln
+  mit korrekten hrefs.
+- Kachel „UI5 Freestyle" → Review-App wie ausgeliefert: Visual
+  Filter (Standardblau) + Grid „Anträge (17)", keine ModuleErrors.
+- Kachel „Analytical List Page" → ALP wie ausgeliefert: drei
+  Visual Filter (9/4/2, 7/4/4, 11/5/2 K CHF), Haupt-Chart
+  „Betrag pro Filiale" (11 Säulen), Tabelle „Anträge (17)".
+- Kachel „List Report" → FE-App: In der Sandbox bleibt der
+  bekannte CDN-Artefakt (§19/§22): Die FE-App bootet UI5
+  **1.120.0**, deren Core-Dateien der Sandbox-Proxy blockt
+  (ERR_BLOCKED_BY_ORB → ModuleError, weiße Seite). Deshalb wie
+  in §19/§22 mit einer Wegwerf-Kopie auf 1.120.54 verifiziert:
+  Klick ab Startseite → List Report rendert vollständig
+  („Anträge (17)", alle 17 Zeilen mit ANG-2026-Nummern, Filter
+  Lieferant/Status/Filiale/Quelle, Aktionen inkl. „E-Mail
+  senden"), keine ModuleErrors. Ausgelieferte Dateien dabei
+  unverändert; auf dem Mac der Anwenderin läuft die FE-App
+  (dort kein Proxy-Artefakt).
+- Die übrigen Konsolenmeldungen (LrepConnector-404, FE-Hinweis
+  zur sourceType-ValueList aus §22, sap/chart-messages-404 der
+  ALP) sind Bestand und nicht durch die Startseite verursacht.
+- Screenshots: `~/workspace/goals/sap/hidden_files/launchpad/`
+  (01 Startseite, 02 Startseite schmal, 03 FE-Liste aus der
+  1.120.54-Testkopie, 04 Freestyle, 05 ALP).
+
+**Offen (Bestand, nicht diese Runde):** `mta.yaml`/`approuter`
+führen bisher nur review + fiori-elements als HTML5-Module;
+home (und analytics, vgl. §19) bräuchten für ein BTP-Deployment
+je ein eigenes Modul + Route – beim Deployment-Packaging
+nachziehen, relative Links bleiben dann gültig.
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
+`cds deploy` (nur eine neue statische Datei).
+
+**Rollback-Punkt:** Commit `3b22310c` (Stand nach Abschnitt 25) —
+Ordner `app/home/` löschen genügt.
