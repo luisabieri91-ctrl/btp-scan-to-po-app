@@ -178,6 +178,31 @@ service ScanToPoService {
         storeName
   } group by plant, storeName;
 
+  /**
+   * Werteliste der vorhandenen Statuswerte (Suchhilfe im FE-Filter):
+   * Code + Anzeigetext wie in der berechneten Spalte statusText der
+   * PurchaseRequests-Projektion, damit der FE-Filter eine echte
+   * Auswahlliste mit lesbaren Texten zeigt statt eines Code-Freitextfelds.
+   */
+  @readonly
+  entity Statuses as select from scan2po.PurchaseRequests {
+    key status,
+    case status
+      when 'Entwurf'            then 'Entwurf'
+      when 'Geprueft'           then 'Geprüft'
+      when 'Freigegeben'        then 'Freigegeben'
+      when 'BestellungAngelegt' then 'Bestellung angelegt'
+      when 'Fehler'             then 'Fehler'
+      else status
+    end as statusText : String(30)
+  } group by status;
+
+  /** Werteliste der vorhandenen Quellen (Suchhilfe im FE-Filter). */
+  @readonly
+  entity Sources as select from scan2po.PurchaseRequests {
+    key sourceType
+  } group by sourceType;
+
   /** Simuliertes Einkaufs-Postfach, nur lesbar (Daten aus srv/mock-mail.js). */
   @readonly
   entity EmailInbox as projection on scan2po.EmailInbox;

@@ -1870,3 +1870,94 @@ liefert jetzt HTTP 404.
 neu starten). Kein `npm install`, kein `cds deploy`.
 
 **Rollback-Punkt:** Commit `8ee59473` (Stand vor dieser Löschung).
+
+## 22. FE-List-Report: vier Selektionsfelder mit Suchhilfen (2026-12-29)
+
+Der Fiori-Elements-List-Report zeigt in der Filterleiste dieselben
+vier Selektionsfelder wie die Freestyle-App: **Lieferant, Status,
+Filiale (Werk) und Quelle**. Die Feldliste steht als
+`UI.SelectionFields` in `app/fiori-elements/annotations.cds`:
+
+| Filterfeld | Entity-Feld | Werteliste | Darstellung im Filter |
+|---|---|---|---|
+| Lieferant | `supplierName` | `Suppliers` | Multi-Value-Input mit Suchhilfe-Dialog |
+| Status | `status` | `Statuses` (neu) | Multi-Value-Input mit Suchhilfe-Dialog, lesbare Statustexte |
+| Filiale (Werk) | `plant` | `Plants` | Multi-Value-Input mit Suchhilfe-Dialog |
+| Quelle | `sourceType` | `Sources` (neu) | Multi-Value-ComboBox mit fester Auswahlliste |
+
+### Umsetzung
+
+- `app/fiori-elements/annotations.cds`:
+  - `status` erhält `Common.Text: statusText` mit
+    `Common.TextArrangement: #TextOnly` und eine unqualifizierte
+    `Common.ValueList` auf die neue Entity `Statuses`
+    (InOut: `status`, Out: `statusText`).
+  - `sourceType` erhält eine `Common.ValueList` auf die neue Entity
+    `Sources` plus `Common.ValueListWithFixedValues: true`.
+  - Die bereits vorhandenen Wertelisten für `supplierName`
+    (`Suppliers`) und `plant` (`Plants`) bleiben unverändert.
+- `srv/service.cds` (kleinster nötiger Service-Eingriff, keine
+  Geschäftslogik und kein Datenmodell geändert): zwei neue
+  `@readonly`-Projektionen nur als Wertelisten-Behälter:
+  - `Statuses`: `key status` + berechnetes `statusText` mit derselben
+    Case-Übersetzung wie in der `PurchaseRequests`-Projektion
+    (`Geprueft` → `Geprüft`, `BestellungAngelegt` → `Bestellung
+    angelegt`), `group by status`.
+  - `Sources`: `key sourceType`, `group by sourceType`.
+  - Weil die beiden Entities als Datenbank-Views kompilieren, ist
+    nach dem Pull **einmalig `cds deploy` nötig** (s. u.).
+- **Warum Status keine Fixed-Values-Dropdown ist:** Auf `status`
+  liegt zusätzlich die qualifizierte Werteliste
+  `Common.ValueList #VisualFilter` der ALP-App
+  (`app/analytics/annotations.cds`, unverändert). UI5 verlangt für
+  `ValueListWithFixedValues` exakt eine Werteliste pro Feld und
+  meldet sonst im Log: *"but not exactly one
+  'com.sap.vocabularies.Common.v1.ValueList' for property
+  /PurchaseRequests/status"* — die Dropdown bleibt dann leer
+  (empirisch geprüft, auch mit qualifizierter FE-Werteliste und
+  `ValueListRelevantQualifiers`). Der Status nutzt deshalb die
+  Dialog-Suchhilfe wie Lieferant/Filiale; die ALP bleibt unangetastet.
+  Bei `sourceType` (nur eine Werteliste) funktioniert die feste
+  ComboBox-Auswahl dagegen direkt.
+
+### Verifikation (Headless-Chrome/CDP, echter Render, Seed unberührt)
+
+Hinweis Sandbox: Wie in §19 beschrieben rendert die FE-App hier nur
+in der Testkopie mit UI5-Bootstrap 1.120.54 (CDN-Artefakt der
+Sandbox); die ausgelieferten Originaldateien bleiben auf 1.120.0,
+auf dem Mac mit direktem Internet unverändert korrekt.
+
+- Filterleiste rendert alle vier Felder: `supplierName`, `status`
+  und `plant` als „Multi Value Input" mit Suchhilfe-Icon,
+  `sourceType` als „Multi Value Combo Box".
+- **Status:** Suchhilfe-Dialog zeigt „Items (4)" mit Code + Text
+  (BestellungAngelegt/Bestellung angelegt, Entwurf, Freigegeben,
+  Geprueft/Geprüft). Auswahl **Freigegeben** → Token im Filterfeld →
+  nach „Go" Tabelle **„Anträge (4)"** mit exakt ANG-2026-0450,
+  ANG-2026-1305, ANG-2026-1320, ANG-2026-1323 (deckungsgleich mit
+  der OData-Abfrage `status eq 'Freigegeben'`).
+- **Quelle:** Dropdown zeigt Email / PDF / Photo. Auswahl **PDF** →
+  Tabelle **„Anträge (8)"** (deckungsgleich mit der OData-Abfrage
+  `sourceType eq 'PDF'`).
+- **Object-Page-Regression:** Bestehender Antrag ANG-2026-1301 öffnet
+  per Route mit Antragsdaten + Positionen, kein „New: Antrag".
+- **ALP-Regression:** `app/analytics` rendert weiterhin mit
+  „Anträge (17)" und Status-Visual-Filter.
+- Kein ModuleError, keine HTTP-4xx/5xx ausserhalb des bekannten
+  Standalone-Flex-/Chart-i18n-Rauschens.
+- Screenshots: `~/workspace/goals/sap/hidden_files/fe-selection-fields/`
+  (01 Filterleiste mit vier Feldern, 02 Status-Suchhilfe,
+  03 Status-Auswahl im Dialog, 04 gefiltert auf Freigegeben,
+  05 Quelle-Dropdown, 06 gefiltert auf PDF, 07 Object Page,
+  08 ALP-Regression).
+
+**Aktualisierung auf dem Mac:** `git pull`, dann einmalig
+`npx cds deploy --to sqlite:db.sqlite` (legt die neuen Views
+`Statuses`/`Sources` in der SQLite-DB an — ohne diesen Schritt
+antworten die beiden Wertelisten mit einem SQL-Fehler), danach
+Server neu starten und Seite hart neu laden (Cmd+Shift+R).
+Kein `npm install` nötig.
+
+**Rollback-Punkt:** Commit `a632d119` (Stand nach Abschnitt 21) —
+Änderungen an `app/fiori-elements/annotations.cds` und die beiden
+Wertelisten-Entities in `srv/service.cds` zurücknehmen genügt.

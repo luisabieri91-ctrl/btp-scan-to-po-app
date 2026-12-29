@@ -49,9 +49,54 @@ annotate ScanToPoService.PurchaseRequests with {
     Common.Label       : 'Betrag',
     Measures.ISOCurrency: currency
   );
-  status      @Common.Label: 'Status';
+  status @(
+    Common.Label   : 'Status',
+    Common.Text    : statusText,
+    Common.TextArrangement: #TextOnly,
+    // Werteliste (Entitaet Statuses): Der Filter bekommt eine echte
+    // Suchhilfe mit den lesbaren Statustexten (Dialog + Vorschlaege
+    // beim Tippen) statt eines Freitextfelds fuer die Rohcodes
+    // (Geprueft, BestellungAngelegt).
+    // Bewusst KEIN ValueListWithFixedValues: Auf diesem Feld liegt
+    // zusaetzlich die Visual-Filter-Werteliste der ALP-App
+    // (Common.ValueList #VisualFilter in app/analytics). Mit zwei
+    // Wertelisten auf einem Feld lehnt UI5 FixedValues ab
+    // ("but not exactly one '...ValueList' for property .../status")
+    // und die Auswahl bleibt leer; die Dialog-Suchhilfe wie bei
+    // Lieferant/Filiale funktioniert dagegen mit beiden Listen.
+    Common.ValueList: {
+      $Type          : 'Common.ValueListType',
+      CollectionPath : 'Statuses',
+      Parameters     : [
+        {
+          $Type             : 'Common.ValueListParameterInOut',
+          LocalDataProperty : status,
+          ValueListProperty : 'status'
+        },
+        {
+          $Type             : 'Common.ValueListParameterOut',
+          LocalDataProperty : statusText,
+          ValueListProperty : 'statusText'
+        }
+      ]
+    }
+  );
   statusText  @Common.Label: 'Status';
-  sourceType  @Common.Label: 'Quelle';
+  sourceType @(
+    Common.Label   : 'Quelle',
+    // Feste Werteliste (Entitaet Sources) wie beim Status: Auswahl
+    // statt Freitext-Code.
+    Common.ValueList: {
+      $Type          : 'Common.ValueListType',
+      CollectionPath : 'Sources',
+      Parameters     : [{
+        $Type             : 'Common.ValueListParameterInOut',
+        LocalDataProperty : sourceType,
+        ValueListProperty : 'sourceType'
+      }]
+    },
+    Common.ValueListWithFixedValues: true
+  );
   poNumber    @Common.Label: 'PO-Nummer';
 };
 
