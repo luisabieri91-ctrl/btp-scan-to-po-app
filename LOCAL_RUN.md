@@ -1007,3 +1007,53 @@ cf apps                                 # srv, db-deployer (stopped ok), approut
 - **Nicht** verifiziert (braucht den Account): `cf deploy` selbst,
   XSUAA-Login/Token-Fluss und das HDI-Deployment gegen eine echte
   HANA-Cloud-Instanz.
+
+## 11. Fix-Runde 9 (2026-12-29): „Not Found"-Dialog auf der Detailseite ohne Bestellung
+
+**Symptom:** Freestyle-Detailseite eines freigegebenen Antrags ohne
+Bestellung (Seed-Antrag `b0000000-0000-4000-8000-000000000005`,
+Angebotsdatum 18.12.2026) öffnete den generischen Error-Dialog des
+OData-V4-Modells mit dem Text „Not Found".
+
+**Root Cause:** Die Bindings des Bestell-Abschnitts
+(`SimpleForm binding="{purchaseOrder}"`, Tabellen
+`{purchaseOrder/items}` und `{purchaseOrder/returnLines}`) feuerten ihre
+Requests auch dann ab, wenn der Abschnitt per `visible`-Binding
+ausgeblendet war und noch keine Bestellung existiert. Der Server
+antwortet auf `GET PurchaseRequests(...)/purchaseOrder/items` in diesem
+Fall OData-konform mit **404** (per curl verifiziert: Navigation selbst
+→ 204, `$expand=purchaseOrder` → 200, `/purchaseOrder/items` → 404) –
+und das V4-Modell macht daraus den Dialog. Fiori Elements war nicht
+betroffen (lädt per `$expand` und blendet das Facet per `poFacetHidden`
+aus).
+
+**Fix** (`app/review/webapp/controller/Detail.controller.js`,
+`app/review/webapp/view/Detail.view.xml`):
+- SimpleForm erhielt die ID `poForm`.
+- Die drei purchaseOrder-Bindings starten **suspendiert** (onInit) und
+  werden erst per `_syncPoBindings()` freigegeben, wenn zum Antrag eine
+  Bestellung existiert (`poNumber` gesetzt). Bei jedem Routenwechsel
+  (`_onPatternMatched`) wird vor dem `bindElement` erneut suspendiert,
+  das Change-Event der Element-Bindung synchronisiert danach.
+- Dabei gefunden und mit behoben: fehlendes `thisArg` im `forEach` von
+  `_poBindings()` – der Callback nutzte `this.byId` mit falschem `this`
+  und hätte in `onInit` einen TypeError ausgelöst.
+
+**Verifikation** (Headless-Chrome/CDP gegen lokalen Server, UI5
+1.120.54 über lokalen CDN-Mirror, da der Sandbox-Egress ui5.sap.com für
+Chrome nicht direkt durchlässt):
+- Antrag …005 (Freigegeben, ohne PO): Seite rendert vollständig,
+  **kein Dialog, null purchaseOrder-Requests**.
+- Antrag …007 (mit PO): Bestell-Abschnitt zeigt 4500000101 inkl.
+  Kopfdaten (NB/1000/ZB32 …), 3 Positionen und RETURN-Zeile
+  „S / 06 / 311 – Normalbestellung unter der Nummer 4500000101
+  angelegt" – Resume-Logik greift.
+- Navigation 007 → 005 in derselben Session: kein Dialog, keine
+  purchaseOrder-Requests, Abschnitt korrekt ausgeblendet.
+- Verbleibende 404er sind vorbekannt und unkritisch:
+  `Component-preload.js` (normale UI5-Fallback-Sondierung) und die
+  `SourceDocuments(...)`-Sondierung der Original-Beleg-Karte (wird im
+  Code abgefangen, kein Dialog).
+
+Commit: `418e1c15` auf `main` (privates Repo), Blob-SHAs gegen lokale
+Dateien verifiziert.
