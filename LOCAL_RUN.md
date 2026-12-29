@@ -2264,3 +2264,64 @@ Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
 
 **Rollback-Punkt:** Commit `3b22310c` (Stand nach Abschnitt 25) —
 Ordner `app/home/` löschen genügt.
+
+## 27. Freestyle-Liste: Betrag wieder editierbar (2026-12-29)
+
+**Anlass:** Die Anwenderin hat um 19:56 Uhr einen Screenshot der
+Betrag-Spalte geschickt und angeordnet: „改成edit" (Betrag wieder
+editierbar machen). Das ist eine bewusste Einzel-Korrektur zu
+Abschnitt 24 – nur diese eine Spalte wird zurückgenommen, die
+übrigen acht Nur-Lesen-Spalten bleiben wie in §24 festgelegt.
+
+**Geänderte Datei** (nur Freestyle-App):
+- `app/review/webapp/controller/List.controller.js` –
+  `totalAmount` aus `_readOnlyProps` entfernt (mit erklärendem
+  Kommentar an der Stelle), der Kopfkommentar der Nur-Lesen-Logik
+  entsprechend angepasst. Dadurch ersetzt `_applyReadOnlyColumns`
+  das SmartTable-Template der Betrag-Spalte nicht mehr; sie rendert
+  wieder das ursprüngliche `sap.m.Input` mit derselben Bindung und
+  Formatierung wie vor §24. Kein Eingriff in Service, Datenmodell
+  oder Annotationen; Detailseite (Positionen Menge/Einzelpreis)
+  unverändert.
+
+**Stand der Liste danach:**
+- Editierbar: `totalAmount` Betrag (Input), `paymentTerms`
+  Zahlungsbedingung (Input), `quoteDate` Angebotsdatum
+  (DatePicker) – inkl. „Änderungen speichern/verwerfen".
+- Nur lesend (unverändert §24): Antragsnummer, Lieferantennr.,
+  Lieferant, Filialnr., Filiale, Status, Quelle, PO-Nummer
+  (jeweils `sap.m.Text`).
+
+**Verifikation** (Headless-Chrome/chrome-headless-shell, echter
+Render gegen eine DB-Kopie auf Port 4011; 24 Einzelprüfungen,
+alle bestanden, keine ModuleErrors):
+- Spalten-Templates per Control-Tree: Betrag `sap.m.Input`, die
+  acht §24-Spalten `sap.m.Text`, Zahlungsbedingung `sap.m.Input`,
+  Angebotsdatum `sap.m.DatePicker`. Erste Zeile (ANG-2026-1301):
+  Betrag-Zelle ist ein gerendertes Input mit Wert „1,312.00",
+  Lieferantennr.-Zelle reiner Text „100001".
+- Edit Ende-zu-Ende: Betrag der ersten Zeile per Tastatur von
+  1,312.00 auf 1,400.50 geändert → Pending Change im V2-Modell →
+  „Änderungen speichern" (echter Mausklick) → Toast „Änderungen
+  gespeichert." → per API zurückgelesen: `totalAmount = 1400.5`.
+- **Bestandsverhalten (nicht angefasst, nur festgestellt):** Der
+  Speichern-Lauf nummeriert den Antrag wie bisher um
+  (ANG-2026-1301 → ANG-2026-1328) und setzt die Quelle auf
+  „Manuell" – dasselbe Verhalten wie bei jeder anderen
+  Zellen-Editierung seit der SmartTable-Migration.
+- Nur-Lesen-Gegenprobe: Klick in die Lieferantennr.-Zelle +
+  Tippen verändert nichts, Zelle bleibt reiner Text ohne Input.
+- Regressionen: Visual Filter Säule 2000 (Winterthur) → 1 Antrag,
+  „Alle anzeigen" → wieder 17 Anträge; alle Toolbar-Aktionen
+  vorhanden (u. a. Als geprüft markieren / Freigeben /
+  Bestellung anlegen / Änderungen speichern / verwerfen).
+- Screenshots: `~/workspace/goals/sap/hidden_files/list-betrag-edit/`
+  (01 Liste mit editierbarem Betrag, 02 nach Speichern).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
+`cds deploy` (keine Modell-/Service-Änderung).
+
+**Rollback-Punkt:** Commit `521224c8` (Stand nach Abschnitt 26) —
+`app/review/webapp/controller/List.controller.js` von dort
+zurückholen genügt.

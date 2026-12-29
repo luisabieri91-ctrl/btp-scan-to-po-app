@@ -161,22 +161,23 @@ sap.ui.define([
     // Nur-Lesen-Spalten der Liste (LOCAL_RUN Abschnitt 24): Diese
     // Felder werden NICHT per Zellen-Editierung gepflegt, sondern sind
     // systemgeneriert (Antragsnummer, PO-Nummer), Stammdaten
-    // (Lieferant/Filiale: Nummer + Name), ein berechneter Wert
-    // (Betrag = Summe der Positionen), prozessgesteuert (Status –
+    // (Lieferant/Filiale: Nummer + Name), prozessgesteuert (Status –
     // Aenderung nur ueber die Workflow-Buttons Als geprueft markieren /
     // Freigeben / Bestellung anlegen) oder ein Herkunftsvermerk
     // (Quelle). Die SmartTable wuerde fuer sie sonst wie fuer alle
     // LineItem-Felder Eingabefelder rendern; hier wird ihr Spalten-
     // Template durch ein reines Anzeige-Template (sap.m.Text mit
-    // derselben Bindung) ersetzt. Editierbar bleiben nur die
-    // Zahlungsbedingung und das Angebotsdatum.
+    // derselben Bindung) ersetzt. Editierbar bleiben die
+    // Zahlungsbedingung, das Angebotsdatum und – seit Abschnitt 27
+    // auf ausdruecklichen Wunsch der Anwenderin – wieder der Betrag.
     _readOnlyProps: {
       quoteNumber: true,   // Antragsnummer (systemgeneriert)
       supplierId: true,    // Lieferantennr. (Stammdaten)
       supplierName: true,  // Lieferant (Stammdaten)
       plant: true,         // Filialnr. (Stammdaten)
       storeName: true,     // Filiale (Stammdaten)
-      totalAmount: true,   // Betrag (Summe der Positionen)
+      // totalAmount (Betrag) ist seit Abschnitt 27 wieder editierbar
+      // (Vorgabe der Anwenderin) und steht darum NICHT in dieser Liste.
       statusText: true,    // Status (nur ueber Workflow-Buttons)
       sourceType: true,    // Quelle (Herkunftsvermerk des Eingangs)
       poNumber: true       // PO-Nummer (vom Bestell-Service vergeben)
