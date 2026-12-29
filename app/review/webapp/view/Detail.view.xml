@@ -51,7 +51,7 @@
 
       <uxap:headerContent>
         <HBox wrap="Wrap" class="detailFacts">
-          <VBox>
+          <VBox class="detailFactKpi">
             <Text text="Betrag" class="detailFactLabel"/>
             <Text text="{path: 'totalAmount', formatter: '.fmtAmount', targetType: 'any'} {currency}" class="detailFactValue"/>
           </VBox>
@@ -84,15 +84,29 @@
                 <VBox>
                   <MessageStrip type="Information" showIcon="true" class="sapUiSmallMarginBottom"
                     text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (ab Status Freigegeben durch jeden Benutzer). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
-                  <f:SimpleForm editable="true" layout="ResponsiveGridLayout">
+                  <!-- Zweispaltige Feldanordnung (Fix-Runde 8): Das
+                       ResponsiveGridLayout der SimpleForm verteilt implizite
+                       Container auf Spalten; ein core:Title (hier bewusst
+                       ohne Text = kopfloser Container) startet eine neue
+                       Spalte. So steht das Formular auf breiten Bildschirmen
+                       zweispaltig wie auf einer Fiori-Elements-Object-Page
+                       statt als eine lange, die volle Breite ausnutzende
+                       Feldliste. Felder, Bindings und Reihenfolge sind
+                       unveraendert. (FormContainer-Elemente direkt in der
+                       SimpleForm sind in UI5 1.120 nicht zulaessig – die
+                       SimpleForm wuerde sie als Felder fehlinterpretieren.) -->
+                  <f:SimpleForm editable="true" layout="ResponsiveGridLayout"
+                    columnsXL="2" columnsL="2" columnsM="1">
+                    <core:Title text=""/>
                     <Label text="Lieferant"/><Input value="{supplierName}"/>
                     <Label text="Filiale"/><Input value="{storeName}"/>
                     <Label text="Werk (Filiale)"/><Text text="{plant}"/>
                     <Label text="Angebotsnummer"/><Input value="{quoteNumber}"/>
                     <Label text="Angebotsdatum"/><DatePicker value="{quoteDate}"/>
                     <Label text="Gültig bis"/><DatePicker value="{quoteValidTo}"/>
+                    <core:Title text=""/>
                     <Label text="Waehrung"/><Input value="{currency}"/>
-                    <Label text="Gesamtbetrag"/><Input value="{totalAmount}" type="Number"/>
+                    <Label text="Gesamtbetrag"/><Input value="{totalAmount}"/>
                     <Label text="Voraussichtlicher Liefertermin"/><DatePicker value="{deliveryDate}"/>
                     <Label text="Lieferbedingungen"/><Input value="{paymentTerms}"/>
                     <Label text="Fehler"/><Text text="{poError}"/>
@@ -114,14 +128,16 @@
                        OData V4): Die Zeilen-Kontexte der Tabelle laufen
                        in der eigenen Update-Gruppe "itemChanges". Eingaben
                        in Menge/Einzelpreis werden dadurch NICHT mehr
-                       sofort per PATCH geschickt, sondern erst ueber den
-                       Button "Änderungen speichern" (submitBatch) –
-                       der Server rechnet die Summen nach und validiert
+                       sofort geschickt, sondern erst ueber den Button
+                       "Änderungen speichern" als Aktion correctItems –
+                       das OData-V4-Modell submittet keine Positions-
+                       PATCHes an einem aktiven Draft-Wurzelknoten. Der
+                       Server rechnet die Summen nach und validiert
                        (u. a. Verpackungseinheit). Eingabefelder gibt es
                        nur im Status Entwurf; sonst steht dort reiner
                        Text (Umschaltung ueber detail>/itemsEditable,
                        setzt der Controller aus dem Antrags-Status). -->
-                  <Table id="itemsTable" items="{path: 'items', parameters: {$$updateGroupId: 'itemChanges'}}">
+                  <Table id="itemsTable" items="{path: 'items', parameters: {$$updateGroupId: 'itemChanges'}}" class="alpItemsTable">
                     <columns>
                       <Column><Text text="Materialtext"/></Column>
                       <Column width="7rem" hAlign="End"><Text text="Menge"/></Column>
@@ -137,14 +153,19 @@
                           <!-- Menge: im Entwurf Eingabefeld (Inline-Edit),
                                sonst reiner Text – je ein Control sichtbar. -->
                           <HBox width="100%">
-                            <Input value="{quantity}" type="Number" textAlign="End" width="100%"
+                            <!-- Kein type="Number": Das native Number-Input
+                                 verweigert gruppierte Werte ("2,000.000" /
+                                 "2'000.000") und zeigt Mengen ab 1000 leer
+                                 an. Parsen/Formatieren uebernimmt der
+                                 Decimal-Typ der Bindung. -->
+                            <Input value="{quantity}" textAlign="End" width="100%"
                               change=".onItemFieldChange" visible="{detail>/itemsEditable}"/>
                             <Text text="{path: 'quantity', formatter: '.fmtQuantity', targetType: 'any'}"
                               textAlign="End" width="100%" visible="{= !${detail>/itemsEditable}}"/>
                           </HBox>
                           <!-- Einzelpreis: gleiches Muster wie Menge. -->
                           <HBox width="100%">
-                            <Input value="{unitPrice}" type="Number" textAlign="End" width="100%"
+                            <Input value="{unitPrice}" textAlign="End" width="100%"
                               change=".onItemFieldChange" visible="{detail>/itemsEditable}"/>
                             <Text text="{path: 'unitPrice', formatter: '.fmtAmount', targetType: 'any'}"
                               textAlign="End" width="100%" visible="{= !${detail>/itemsEditable}}"/>
@@ -164,7 +185,7 @@
                           <HBox alignItems="Center" wrap="NoWrap">
                             <ObjectStatus text="{path: 'confidence', formatter: '.fmtConfidence', targetType: 'any'}"
                               state="{= ${confidence} &lt; 0.8 ? 'Warning' : 'Success'}"/>
-                            <Button text="Bestätigen" icon="sap-icon://accept" type="Attention"
+                            <Button text="Bestätigen" icon="sap-icon://accept"
                               press=".onConfirmItem" class="sapUiTinyMarginBegin"
                               tooltip="Nur Prüfer (USER02) kann Positionen bestätigen"
                               enabled="{= ${session>/currentRole} === 'Pruefer'}"
@@ -177,24 +198,36 @@
                       </ColumnListItem>
                     </items>
                   </Table>
-                  <!-- Summenzeile als eigene Toolbar UNTERHALB der Tabelle.
+                  <!-- Summenzeile als Spalten-Spiegel UNTERHALB der Tabelle
+                       (Fix-Runde 8): Die Zeile bildet die Spaltenbreiten
+                       der Tabelle nach (Materialtext flexibel, dann
+                       7/9/10/6/16 rem), damit der Gesamtbetrag exakt
+                       unter der Gesamt-Spalte steht statt per
+                       ToolbarSpacer am rechten Tabellenrand.
                        Achtung: sap.m.Table hat KEINE footer-Aggregation. Ein nacktes
                        footer-Element im sap.m-Namespace wird vom XML-Parser als
                        Control "sap.m.footer" aufgeloest -> Modul sap/m/footer.js
                        existiert nicht (404) und die GESAMTE Detail-View laedt nicht
                        (Regression der Design-Runde, behoben). -->
-                  <OverflowToolbar>
-                    <!-- Speichern-Button der Inline-Editierung: nur
-                         sichtbar, solange ungespeicherte Positions-
-                         Aenderungen offen sind (Controller setzt
-                         detail>/hasUnsavedItemChanges). -->
-                    <Button id="saveItemsButton" text="Änderungen speichern" icon="sap-icon://save"
-                      type="Emphasized" press=".onSaveItems"
-                      visible="{detail>/hasUnsavedItemChanges}"/>
-                    <Title text="Gesamt" level="H4"/>
-                    <ToolbarSpacer/>
-                    <Text text="{detail>/itemsTotalText}" class="detailTotalValue"/>
-                  </OverflowToolbar>
+                  <HBox alignItems="Center" class="alpItemsFooter">
+                    <HBox class="alpGrow" alignItems="Center">
+                      <!-- Speichern-Button der Inline-Editierung: nur
+                           sichtbar, solange ungespeicherte Positions-
+                           Aenderungen offen sind (Controller setzt
+                           detail>/hasUnsavedItemChanges). -->
+                      <Button id="saveItemsButton" text="Änderungen speichern" icon="sap-icon://save"
+                        type="Emphasized" press=".onSaveItems"
+                        visible="{detail>/hasUnsavedItemChanges}"/>
+                      <Title text="Gesamt" level="H4"/>
+                    </HBox>
+                    <HBox width="7rem"/>
+                    <HBox width="9rem"/>
+                    <HBox width="10rem" justifyContent="End" class="alpItemsFooterGesamt">
+                      <Text text="{detail>/itemsTotalText}" class="detailTotalValue"/>
+                    </HBox>
+                    <HBox width="6rem"/>
+                    <HBox width="16rem"/>
+                  </HBox>
                 </VBox>
               </uxap:blocks>
             </uxap:ObjectPageSubSection>
@@ -306,7 +339,7 @@
                   <!-- Kein Beleg gespeichert (Seed-Daten / E-Mail-Mock): ehrlicher
                        Hinweis statt eines Links ins Leere. -->
                   <Text text="Für diesen Antrag ist kein Original-Beleg gespeichert (Demo-Daten bzw. E-Mail-Mock – nur die extrahierten Daten liegen vor)."
-                    class="sapUiSmallMarginTop" visible="{detail>/noDoc}"/>
+                    class="sapUiSmallMarginTop alpMutedText" visible="{detail>/noDoc}"/>
                 </VBox>
               </uxap:blocks>
             </uxap:ObjectPageSubSection>
@@ -323,19 +356,19 @@
                     <VBox class="sapUiSmallMarginEnd">
                       <Button text="Als geprüft markieren" icon="sap-icon://checklist" press=".onMarkReviewed"
                         enabled="{= ${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf'}"/>
-                      <Text text="Nur Prüfer (USER02), nur im Status Entwurf"
+                      <Text text="Nur Prüfer (USER02), nur im Status Entwurf" class="alpActionHint"
                         visible="{= !(${session>/currentRole} === 'Pruefer' &amp;&amp; ${status} === 'Entwurf')}"/>
                     </VBox>
                     <VBox class="sapUiSmallMarginEnd">
                       <Button text="Freigeben" icon="sap-icon://accept" press=".onRelease" type="Emphasized"
                         enabled="{= ${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft'}"/>
-                      <Text text="Nur Freigeber (USER03), nur im Status Geprüft"
+                      <Text text="Nur Freigeber (USER03), nur im Status Geprüft" class="alpActionHint"
                         visible="{= !(${session>/currentRole} === 'Freigeber' &amp;&amp; ${status} === 'Geprueft')}"/>
                     </VBox>
                     <VBox>
-                      <Button text="Bestellung anlegen" icon="sap-icon://sales-order" press=".onCreatePO" type="Accept"
+                      <Button text="Bestellung anlegen" icon="sap-icon://sales-order" press=".onCreatePO"
                         enabled="{= ${status} === 'Freigegeben'}"/>
-                      <Text text="Ab Status Freigegeben verfügbar (jeder Benutzer)"
+                      <Text text="Ab Status Freigegeben verfügbar (jeder Benutzer)" class="alpActionHint"
                         visible="{= ${status} !== 'Freigegeben'}"/>
                     </VBox>
                   </HBox>
@@ -351,13 +384,16 @@
           <uxap:subSections>
             <uxap:ObjectPageSubSection>
               <uxap:blocks>
-                <f:SimpleForm editable="false" layout="ResponsiveGridLayout">
+                <f:SimpleForm editable="false" layout="ResponsiveGridLayout"
+                  columnsXL="2" columnsL="2" columnsM="1">
+                  <core:Title text=""/>
                   <Label text="Erfasst"/>
                   <HBox><Text text="{path: 'createdBy', formatter: '.fmtUser'}"/><Text text="{path: 'createdAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
                   <Label text="Angebot extrahiert (Erfasser)"/>
                   <HBox><Text text="{path: 'uploadedBy', formatter: '.fmtUser'}"/><Text text="{path: 'uploadedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
                   <Label text="Geprüft (Prüfer)"/>
                   <HBox><Text text="{path: 'reviewedBy', formatter: '.fmtUser'}"/><Text text="{path: 'reviewedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
+                  <core:Title text=""/>
                   <Label text="Freigegeben (Freigeber)"/>
                   <HBox><Text text="{path: 'releasedBy', formatter: '.fmtUser'}"/><Text text="{path: 'releasedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
                   <Label text="Bestellung angelegt (durch)"/>

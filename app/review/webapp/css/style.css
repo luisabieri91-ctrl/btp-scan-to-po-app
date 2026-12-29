@@ -75,7 +75,69 @@
 
 /* --- Filterleiste --- */
 .alpFilterBar {
-  padding: 0.375rem 1rem;
+  padding: 0.5rem 1.25rem;
+}
+
+/* --- Design-Feinschliff (Fix-Runde 8): ruhiges Horizon-System fuer
+   Liste und Detail. Ein Abstands- und Typo-Raster fuer beide Views:
+   Karten mit einheitlichem Radius/Schatten, grosszuegige Zeilen,
+   tabellarische Ziffern fuer Betraege, genau eine betonte
+   Primaeraktion pro View (die uebrigen Buttons neutral). --- */
+
+/* Tabelle der Liste als Karte wie der Visual Filter (Radius +
+   Schatten); die Tabelle selbst behaelt ihre eigenen Innenabstaende. */
+.alpTableCard {
+  padding: 0;
+  overflow: hidden;
+}
+/* Bequeme Zeilenhoehe in der Liste */
+.alpListTable .sapMListTblCell {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+/* Betraege mit tabellarischen Ziffern (ruhiges Ziffernbild) */
+.alpAmountCell .sapMText {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Detail-Kopf: Kennzahlen mit klarer Hierarchie – der Betrag als
+   fuehrende Kennzahl gross und kraeftig, die uebrigen Werte eine
+   Stufe ruhiger (bestehende Klassen detailFactLabel/Value). */
+.detailFactKpi .detailFactValue {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Detail-Positionen: tabellarische Ziffern in Anzeige UND Eingabe */
+.alpItemsTable .sapMText,
+.alpItemsTable .sapMInputBaseInner {
+  font-variant-numeric: tabular-nums;
+}
+/* Summenzeile unter der Positionen-Tabelle (Spalten-Spiegel) */
+.alpItemsFooter {
+  border-top: 1px solid #e5e5e5;
+  margin-top: 0.25rem;
+  padding: 0.625rem 0 0.125rem;
+}
+.alpItemsFooter .alpGrow {
+  flex: 1 1 auto;
+}
+.alpItemsFooter .sapMBtn {
+  margin-right: 0.5rem;
+}
+.alpItemsFooterGesamt {
+  padding-right: 0.5rem;
+}
+
+/* Ruhige Sekundaertexte (Aktions-Hinweise, Beleg-Hinweis) */
+.alpActionHint {
+  font-size: 0.8125rem;
+  color: #5b738b;
+  margin-top: 0.25rem;
+}
+.alpMutedText {
+  color: #5b738b;
 }
 
 /* --- Detail-View (Object Page): Untertitel + Kennzahlen im Kopf --- */
@@ -85,7 +147,7 @@
   margin-top: 0.25rem;
 }
 .detailFacts {
-  gap: 2.25rem;
+  gap: 2.75rem;
 }
 .detailFactLabel {
   font-size: 0.75rem;

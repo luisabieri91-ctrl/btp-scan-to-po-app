@@ -428,6 +428,79 @@ Service unberührt):
   (Status wird Geprüft) und der Säulen-Filter inkl. „Alle anzeigen"
   funktionieren wie vorher.
 
+### Fix-Runde 7 (Freestyle-UI): Visual-Filter-Chart nutzt die Kartenbreite
+
+Die Benutzerin fand die Chart-Karte „hässlich": Die drei Säulen standen
+als schmaler Block im linken Drittel der breiten Karte, der Rest war
+Leerraum, und bei schiefer Datenlage (Filiale Zürich HB CHF 20'868
+gegenüber Bern 3'705 / Luzern 1'234) schrumpften die kleinen Säulen zu
+kaum sichtbaren Stummeln. Ursache: Das `ColumnMicroChart` begrenzt
+seinen inneren Container (`.sapSuiteClMCVerticalAlignmentContainer`)
+ab Werk auf max. 20 rem Breite und 5,875 rem Höhe. Korrektur nur in der
+View-Schicht (`List.view.xml` + `css/style.css`, Verhalten, Daten und
+Controller unverändert):
+
+- Control-Höhe 10 rem → **14 rem** (Plot-Höhe ≈ 197 px), die
+  Kartenhöhe schmiegt sich an den Inhalt (kein `min-height` mehr auf
+  dem Karten-Body).
+- Die Werks-Caps werden für dieses Chart per CSS aufgehoben
+  (`max-width/max-height: none`), die Säulen verteilen sich per
+  `justify-content: space-around` über die volle Kartenbreite,
+  Säulenbreite max. 5 rem (Wert-Labels wie „CHF 20'868" bleiben ohne
+  Ellipse lesbar), dazu eine Sichtbarkeits-Untergrenze der Innenbalken
+  (0,25 rem), damit auch dominierte Filialen als kurze Säule erkennbar
+  bleiben – Höhenverhältnisse und exakte Labels unverändert.
+- Per Headless-Render in beiden Datenlagen verifiziert: Seed
+  (5'588 / 3'705 / 1'234 → 197 / 131 / 43 px) und schief
+  (20'868 / 3'705 / 1'234 → 197 / 35 / 12 px); Klick-Filter und
+  „Alle anzeigen" funktionieren wie vorher (inkl. aktiver Säule).
+
+### Fix-Runde 8 (Freestyle-UI): Design-Feinschliff Liste + Detail
+
+Auf Wunsch der Benutzerin („ästhetisch hochwertiger, wie die
+FE-App") ein bewusster Politur-Durchgang über die ganze
+Freestyle-App – strikt in der Horizon-/Fiori-Formensprache und nur in
+der View-Schicht (keine Verhaltens-, Binding-, ID- oder
+Controller-Änderung):
+
+- **Karten-Raster:** Die Liste steht jetzt in derselben Kartenform
+  (`.alpCard`) wie der Visual Filter; einheitliche Abstände
+  (Inhalts-Gap 1 rem, Filterleiste im selben Raster).
+- **Tabellen-Spalten mit festen Breiten** (Lieferantennr. 8 rem,
+  Filialnr. 7 rem, Filiale 14 rem, Betrag 11 rem rechtsbündig mit
+  Kopfzeile, Status 12,5 rem, Quelle 8,5 rem, PO-Nummer 10,5 rem;
+  Lieferant flexibel): keine umbrechenden Namen mehr, keine
+  überbreiten Leerspalten; bequeme Zeilenhöhe, tabellarische Ziffern
+  für Beträge.
+- **Genau eine betonte Primäraktion pro View:** „Freigeben" bleibt
+  Emphasized; „Bestellung anlegen" (Liste + Detail) ist jetzt neutral
+  (Default statt Accept-Grün), „Bestätigen" in den Positionen neutral
+  (statt Attention-Orange). Der kontextuelle Button „Änderungen
+  speichern" der Inline-Editierung bleibt unverändert.
+- **Detail-Kopf:** Der Betrag ist jetzt die führende Kennzahl
+  (1,375 rem, fett), die übrigen Kopfwerte eine Stufe ruhiger;
+  grösserer Kennzahlen-Abstand.
+- **Formulare zweispaltig:** Antragsdaten und Ablauf/Historie nutzen
+  `columnsL/XL = 2`; die Spaltentrennung läuft über kopflose
+  `core:Title`-Elemente (implizite Container der SimpleForm).
+  Achtung: `FormContainer`-Elemente direkt in der SimpleForm sind in
+  UI5 1.120 **nicht** zulässig – die SimpleForm interpretiert sie als
+  Formularfelder und die View lädt nicht (per Minimal-Test verifiziert).
+- **Summenzeile der Positionen als Spalten-Spiegel:** Die frühere
+  Toolbar (Summe per `ToolbarSpacer` am rechten Tabellenrand) ist
+  durch eine HBox ersetzt, die die Spaltenbreiten der Tabelle
+  nachbildet (Materialtext flexibel, dann 7/9/10/6/16 rem) – der
+  Gesamtbetrag steht jetzt exakt unter der Gesamt-Spalte
+  (per Render vermessen: rechte Kante 1192 px = Spaltenkante).
+  Der Speichern-Button der Inline-Editierung ist unverändert in die
+  Zeile übernommen.
+- **Ruhige Sekundärtexte:** Aktions-Hinweise und der Beleg-Hinweis in
+  kleinerer, gedämpfter Schrift (`.alpActionHint` / `.alpMutedText`).
+- Per Headless-Render verifiziert (Liste, Detail, schiefe Chart-Lage)
+  und mit der FE-App verglichen: gleiche Karten-, Typo- und
+  Button-Sprache; Säulen-Filter und Detail-Navigation unverändert
+  funktionsfähig.
+
 ---
 
 ## 3. Die fünf Beispiele

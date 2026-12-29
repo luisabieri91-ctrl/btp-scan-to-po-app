@@ -125,8 +125,10 @@
             </VBox>
           </VBox>
 
-          <!-- Tabelle -->
-          <Table id="requestsTable" items="{/PurchaseRequests}"
+          <!-- Tabelle (in derselben Karten-Form wie der Visual Filter:
+               einheitlicher Radius + Schatten, Fix-Runde 8) -->
+          <VBox class="alpCard alpTableCard">
+          <Table id="requestsTable" items="{/PurchaseRequests}" class="alpListTable"
             mode="MultiSelect" selectionChange=".onSelectionChange" itemPress=".onItemPress">
             <headerToolbar>
               <OverflowToolbar>
@@ -139,7 +141,7 @@
                 <Button text="Freigeben" icon="sap-icon://accept" type="Emphasized" press=".onReleaseSelected"
                   enabled="{view>/hasSelection}"
                   tooltip="Ausgewählte Anträge im Status Geprüft freigeben (nur Freigeber)"/>
-                <Button text="Bestellung anlegen" icon="sap-icon://sales-order" type="Accept"
+                <Button text="Bestellung anlegen" icon="sap-icon://sales-order"
                   press=".onCreatePoForSelected" enabled="{view>/hasSelection}"
                   tooltip="Bestellung für alle ausgewählten Anträge im Status Freigegeben anlegen"/>
                 <ToolbarSeparator/>
@@ -159,14 +161,14 @@
               </OverflowToolbar>
             </headerToolbar>
             <columns>
-              <Column><Text text="Lieferantennr."/></Column>
+              <Column width="8rem"><Text text="Lieferantennr."/></Column>
               <Column><Text text="Lieferant"/></Column>
-              <Column><Text text="Filialnr."/></Column>
-              <Column><Text text="Filiale"/></Column>
-              <Column hAlign="End"><Text text="Betrag"/></Column>
-              <Column><Text text="Status"/></Column>
-              <Column><Text text="Quelle"/></Column>
-              <Column><Text text="PO-Nummer"/></Column>
+              <Column width="7rem"><Text text="Filialnr."/></Column>
+              <Column width="14rem"><Text text="Filiale"/></Column>
+              <Column width="11rem" hAlign="End"><Text text="Betrag"/></Column>
+              <Column width="12.5rem"><Text text="Status"/></Column>
+              <Column width="8.5rem"><Text text="Quelle"/></Column>
+              <Column width="10.5rem"><Text text="PO-Nummer"/></Column>
             </columns>
             <items>
               <ColumnListItem type="Navigation">
@@ -191,7 +193,7 @@
                        und Positionen-Gesamt ebenso). Mit 'any' erhaelt der
                        Formatter den Rohwert. Kein ObjectNumber verwenden:
                        es parst den formatierten String ebenfalls erneut. -->
-                  <HBox justifyContent="End" alignItems="Center">
+                  <HBox justifyContent="End" alignItems="Center" class="alpAmountCell">
                     <Text text="{path: 'totalAmount', formatter: '.fmtAmount', targetType: 'any'}"/>
                     <Text text="{currency}" class="sapUiTinyMarginBegin"/>
                   </HBox>
@@ -205,6 +207,7 @@
               </ColumnListItem>
             </items>
           </Table>
+          </VBox>
         </VBox>
       </f:content>
     </f:DynamicPage>
