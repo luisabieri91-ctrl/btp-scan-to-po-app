@@ -106,6 +106,17 @@
      bleibt als kurze Saeule erkennbar (Hoehenverhaeltnis und die
      exakten Wert-Labels bleiben unveraendert). */
   min-height: 0.25rem;
+  /* Saeulenfarbe = Fiori-Standard-Chartfarbe (sap_horizon,
+     VizFrame-Qualitativfarbe Nr. 1, wie in der ALP/sap.chart
+     gerendert: #168eff). Ersetzt das graublaue "Neutral" des
+     ColumnMicroChartData (#758ca4). */
+  background-color: #168eff;
+}
+/* Hover und aktive (gefilterte) Saeule: dieselbe Standardfarbe,
+   eine Stufe dunkler (20 % abgedunkelt). */
+.alpColumnChart .sapSuiteClMCBar:hover .sapSuiteClMCInnerBar,
+.alpColumnChart .alpColActive .sapSuiteClMCInnerBar {
+  background-color: #1272cc;
 }
 /* Aktive Saeule des Visual Filters (Filial-Filter gesetzt):
    Akzent-Rahmen um die ganze Saeule inkl. Wert- und Filial-Label,

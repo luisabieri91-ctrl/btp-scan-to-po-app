@@ -1806,3 +1806,35 @@ eigener Schritt (neues UI-Modul + Approuter-Ziel).
 **Rollback-Punkt:** Commit `3c79c0ae` (Stand nach Abschnitt 18) —
 neue Dateien `app/analytics/**` löschen und die eine `using`-Zeile
 in `srv/index.cds` entfernen genügt.
+
+## 20. Visual-Filter-Säulen in Fiori-Standardfarbe (2026-12-29)
+
+Die Säulen des Visual Filters der Freestyle-App („Betrag nach
+Filiale", ColumnMicroChart) waren bisher graublau: Der Controller
+setzt `color: "Neutral"` auf den `ColumnMicroChartData`, was in
+sap_horizon als **#758ca4** rendert — keine Fiori-Chartfarbe.
+
+**Neu:** Die Säulenfüllung wird per CSS auf die Fiori-Standard-
+Chartfarbe gesetzt — die erste Qualitativfarbe der sap_horizon-
+VizFrame-Palette, wie sie sap.chart (ALP, §19) rendert:
+**#168eff** (dort per DOM-Fill und Pixelprobe identisch gemessen).
+Hover und aktive (gefilterte) Säule: eine Stufe dunkler,
+**#1272cc** (20 % abgedunkelt). Umsetzung in
+`app/review/webapp/css/style.css` (`.alpColumnChart
+.sapSuiteClMCInnerBar`); das `color: "Neutral"` im Controller
+bleibt (Label-/Semantik-Verhalten unverändert), die aktive Säule
+behält zusätzlich ihren `alpColActive`-Rahmen.
+
+**Verifikation** (Headless-Chrome/CDP, echter Render): Alle 11
+Säulen mit Computed Fill `rgb(22, 142, 255)` = #168eff, Pixelprobe
+im Screenshot identisch; Klick auf die Säule 2000 (CHF 460) →
+aktive Säule `rgb(18, 114, 204)` = #1272cc, Tabelle „Anträge (1)"
+mit ANG-2026-1325 / Winterthur / CHF 460.00. Kein ModuleError.
+Screenshots: `~/workspace/goals/sap/hidden_files/chart-color/`
+(01 Standardfarbe, 02 Klick-Filter).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
+`cds deploy` (nur eine CSS-Datei).
+
+**Rollback-Punkt:** Commit `f9c06c29` (Stand nach Abschnitt 19).
