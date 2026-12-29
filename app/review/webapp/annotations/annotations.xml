@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lokale Annotationen fuer die Freestyle-App (SmartTable-Liste).
+     Sie definieren LineItem/SelectionFields/HeaderInfo fuer
+     PurchaseRequests aus Sicht der SmartTable neu (die
+     Server-Annotationen stammen aus der Fiori-Elements-App und
+     bleiben unveraendert; diese Datei ueberlagert sie nur in
+     dieser App).
+     WICHTIG (Ergebnis des SmartTable-Versuchs, siehe LOCAL_RUN
+     Abschnitt 12): Terme muessen voll qualifiziert geschrieben
+     werden (com.sap.vocabularies.UI.v1.*). Mit edmx:Reference +
+     Alias (UI.LineItem) verwirft der Annotation-Parser des
+     OData-V2-Modells die Datei still.
+     Status: Angezeigt wird das berechnete Feld statusText
+     ('Geprueft' -> 'Geprüft', 'BestellungAngelegt' ->
+     'Bestellung angelegt') inkl. Criticality-Farbgebung aus
+     statusCriticality. Gefiltert wird weiterhin ueber den
+     Rohcode (SelectionField 'status', z. B. Entwurf). -->
+<edmx:Edmx Version="1.0" xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx">
+  <edmx:DataServices m:DataServiceVersion="2.0" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
+    <Schema Namespace="ScanToPoReview" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <Annotations Target="ScanToPoService.PurchaseRequests">
+        <Annotation Term="com.sap.vocabularies.UI.v1.HeaderInfo">
+          <Record Type="com.sap.vocabularies.UI.v1.HeaderInfoType">
+            <PropertyValue Property="TypeName" String="Einkaufsanfrage"/>
+            <PropertyValue Property="TypeNamePlural" String="Einkaufsanfragen"/>
+            <PropertyValue Property="Title">
+              <Record Type="com.sap.vocabularies.UI.v1.DataField">
+                <PropertyValue Property="Value" Path="quoteNumber"/>
+              </Record>
+            </PropertyValue>
+            <PropertyValue Property="Description">
+              <Record Type="com.sap.vocabularies.UI.v1.DataField">
+                <PropertyValue Property="Value" Path="supplierName"/>
+              </Record>
+            </PropertyValue>
+          </Record>
+        </Annotation>
+        <Annotation Term="com.sap.vocabularies.UI.v1.SelectionFields">
+          <Collection>
+            <PropertyPath>supplierName</PropertyPath>
+            <PropertyPath>status</PropertyPath>
+            <PropertyPath>plant</PropertyPath>
+            <PropertyPath>sourceType</PropertyPath>
+            <PropertyPath>quoteDate</PropertyPath>
+          </Collection>
+        </Annotation>
+        <Annotation Term="com.sap.vocabularies.UI.v1.LineItem">
+          <Collection>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="quoteNumber"/>
+              <PropertyValue Property="Label" String="Antragsnummer"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="supplierId"/>
+              <PropertyValue Property="Label" String="Lieferantennr."/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="supplierName"/>
+              <PropertyValue Property="Label" String="Lieferant"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="plant"/>
+              <PropertyValue Property="Label" String="Filialnr."/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="storeName"/>
+              <PropertyValue Property="Label" String="Filiale"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="totalAmount"/>
+              <PropertyValue Property="Label" String="Betrag"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="statusText"/>
+              <PropertyValue Property="Label" String="Status"/>
+              <PropertyValue Property="Criticality" Path="statusCriticality"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="sourceType"/>
+              <PropertyValue Property="Label" String="Quelle"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="poNumber"/>
+              <PropertyValue Property="Label" String="PO-Nummer"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="paymentTerms"/>
+              <PropertyValue Property="Label" String="Zahlungsbedingung"/>
+            </Record>
+            <Record Type="com.sap.vocabularies.UI.v1.DataField">
+              <PropertyValue Property="Value" Path="quoteDate"/>
+              <PropertyValue Property="Label" String="Angebotsdatum"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
