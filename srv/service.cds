@@ -2,7 +2,14 @@ using { scan2po } from '../db/schema';
 
 service ScanToPoService {
 
+  // @odata.draft.bypass: Die Freestyle-App bearbeitet AKTIVE Instanzen
+  // direkt per PATCH (Kopf-Formular und Inline-Editierung der
+  // Positionen) – ohne Bypass lehnt CAP solche Direkt-Aenderungen an
+  // der draft-faehigen Entitaet mit 501 ab. Der Draft-Fluss der
+  // Fiori-Elements-App (Anlegen/Editieren ueber Drafts) bleibt davon
+  // unberuehrt; beide Wege teilen sich dieselbe aktive Tabelle.
   @odata.draft.enabled
+  @odata.draft.bypass
   @cds.redirection.target
   entity PurchaseRequests as projection on scan2po.PurchaseRequests {
     *,
@@ -25,7 +32,12 @@ service ScanToPoService {
       when 'BestellungAngelegt' then 'Bestellung angelegt'
       when 'Fehler'             then 'Fehler'
       else status
-    end as statusText : String(30)
+    end as statusText : String(30),
+    // Sichtbarkeit des Bestell-Abschnitts auf der FE-Object-Page:
+    // die Facets zur Bestellung werden per @UI.Hidden ausgeblendet,
+    // solange keine Bestellung angelegt ist.
+    case when poNumber is null then true else false
+    end as poFacetHidden : Boolean
   } actions {
     // Gebundene Wrapper fuer Fiori Elements: @UI.DataFieldForAction braucht
     // gebundene Aktionen. Die Wrapper delegieren 1:1 an dieselbe Logik wie
@@ -105,7 +117,39 @@ service ScanToPoService {
     )) returns PoCreateResult;
   };
 
+  // Bypass auch auf den Positionen: Positions-PATCHes der Freestyle-
+  // App adressieren diese Entitaet direkt (req.target), die Pruefung in
+  // CAP schaut auf die Ziel-Entitaet des Requests.
+  @odata.draft.bypass
   entity PurchaseRequestItems as projection on scan2po.PurchaseRequestItems;
+
+  /**
+   * Angelegte Bestellungen (Ergebnis von BAPI_PO_CREATE1, Mock):
+   * persistierte Kopfdaten + Positionen + RETURN-Tabelle, 1:1 zum
+   * Antrag (Navigation purchaseOrder ab PurchaseRequests). Nur lesend;
+   * geschrieben wird ausschliesslich serverseitig bei erfolgreicher
+   * Anlage in createPurchaseOrder.
+   */
+  @readonly
+  entity PurchaseOrders as projection on scan2po.PurchaseOrders;
+
+  @readonly
+  entity PurchaseOrderItems as projection on scan2po.PurchaseOrderItems;
+
+  @readonly
+  entity PurchaseOrderReturnLines as projection on scan2po.PurchaseOrderReturnLines {
+    *,
+    // Criticality fuer die Typ-Anzeige in Fiori Elements
+    // (1 = negativ/E, 2 = kritisch/W, 3 = positiv/S, 5 = Info)
+    case msgType
+      when 'S' then 3
+      when 'E' then 1
+      when 'W' then 2
+      when 'I' then 5
+      when 'A' then 1
+      else 0
+    end as msgTypeCriticality : Integer
+  };
 
   /**
    * Original-Belege (Task D): Bytes der hochgeladenen Dateien, pro
@@ -152,20 +196,115 @@ service ScanToPoService {
    */
   action importEmail(emailId : String, userId : String) returns ImportResult;
 
-  /** Eine Zeile der BAPI-RETURN-Tabelle (BAPI_PO_CREATE1). */
+  /** Eine Zeile der BAPI-RETURN-Tabelle (BAPI_PO_CREATE1) in voller
+      BAPIRET2-Struktur. */
   type BapiReturn {
-    TYPE    : String(1);   // S = Erfolg, E = Fehler, W = Warnung, I = Info
-    ID      : String(20);  // Nachrichtenklasse, z. B. 'BAPI' oder 'ME'
-    NUMBER  : String(3);   // Nachrichtennummer
-    MESSAGE : String(220); // Nachrichtentext
+    TYPE       : String(1);   // S = Erfolg, E = Fehler, W = Warnung, I = Info
+    ID         : String(20);  // Nachrichtenklasse, z. B. 'ME' oder '06'
+    NUMBER     : String(3);   // Nachrichtennummer
+    MESSAGE    : String(220); // Nachrichtentext
+    LOG_NO     : String(20);  // Anwendungs-Log: Nummer
+    LOG_MSG_NO : String(6);   // Anwendungs-Log: laufende Meldungsnummer
+    MESSAGE_V1 : String(50);  // Meldungsvariable 1 (bei Erfolg: Bestellnummer)
+    MESSAGE_V2 : String(50);  // Meldungsvariable 2
+    MESSAGE_V3 : String(50);  // Meldungsvariable 3
+    MESSAGE_V4 : String(50);  // Meldungsvariable 4
+    PARAMETER  : String(32);  // betroffene BAPI-Struktur ('POHEADER'/'POITEM')
+    ROW        : Integer;     // Zeile in der Struktur (0 = Kopf, sonst Pos.-Nr.)
+    FIELD      : String(30);  // betroffenes Feld
   };
 
-  /** Ergebnis der Bestellanlage inkl. kompletter RETURN-Tabelle. */
+  /** POHEADER des BAPI_PO_CREATE1 (Kopfdaten der Bestellung). */
+  type BapiPoHeader {
+    COMP_CODE : String(4);
+    DOC_TYPE  : String(4);
+    VENDOR    : String(10);
+    PURCH_ORG : String(4);
+    PUR_GROUP : String(3);
+    CURRENCY  : String(3);
+    DOC_DATE  : String(10);
+    LANGU     : String(2);
+    PMNTTRMS  : String(4);
+    CREATED_BY : String(12);
+  };
+
+  /** POHEADERX: 'X'-Flags fuer die gesetzten Kopffelder. */
+  type BapiPoHeaderX {
+    COMP_CODE : String(1);
+    DOC_TYPE  : String(1);
+    VENDOR    : String(1);
+    PURCH_ORG : String(1);
+    PUR_GROUP : String(1);
+    CURRENCY  : String(1);
+    DOC_DATE  : String(1);
+    LANGU     : String(1);
+    PMNTTRMS  : String(1);
+    CREATED_BY : String(1);
+  };
+
+  /** Eine POITEM-Zeile des BAPI_PO_CREATE1. */
+  type BapiPoItem {
+    PO_ITEM    : String(5);
+    MATERIAL   : String(40);
+    SHORT_TEXT : String(120);
+    MATL_GROUP : String(20);
+    PLANT      : String(4);
+    STGE_LOC   : String(4);
+    QUANTITY   : Decimal(13,3);
+    ORDER_UNIT : String(3);
+    NET_PRICE  : Decimal(15,2);
+    GR_PRICE   : Decimal(15,2);
+    PRICE_UNIT : Integer;
+    TAX_CODE   : String(4);
+    ITEM_CAT   : String(1);
+    ACCTASSCAT : String(1);
+    PREQ_NAME  : String(12);
+  };
+
+  /** POITEMX-Zeile: 'X'-Flags fuer die gesetzten Positionsfelder. */
+  type BapiPoItemX {
+    PO_ITEM    : String(5);
+    MATERIAL   : String(1);
+    SHORT_TEXT : String(1);
+    MATL_GROUP : String(1);
+    PLANT      : String(1);
+    STGE_LOC   : String(1);
+    QUANTITY   : String(1);
+    ORDER_UNIT : String(1);
+    NET_PRICE  : String(1);
+    GR_PRICE   : String(1);
+    PRICE_UNIT : String(1);
+    TAX_CODE   : String(1);
+    ITEM_CAT   : String(1);
+    PREQ_NAME  : String(1);
+  };
+
+  /** Eine POSCHEDULE-Zeile (Einteilung) des BAPI_PO_CREATE1. */
+  type BapiPoSchedule {
+    PO_ITEM       : String(5);
+    SCHED_LINE    : String(4);
+    DELIVERY_DATE : String(10);
+    QUANTITY      : Decimal(13,3);
+  };
+
+  /** Komplette Uebergabe-Payload an BAPI_PO_CREATE1. */
+  type BapiPayload {
+    POHEADER   : BapiPoHeader;
+    POHEADERX  : BapiPoHeaderX;
+    POITEM     : many BapiPoItem;
+    POITEMX    : many BapiPoItemX;
+    POSCHEDULE : many BapiPoSchedule;
+  };
+
+  /** Ergebnis der Bestellanlage inkl. Payload und kompletter
+      RETURN-Tabelle. EXPURCHASEORDER = Export-Parameter des BAPI. */
   type PoCreateResult {
-    poNumber   : String;
-    status     : String;
-    message    : String;
-    bapiReturn : many BapiReturn;
+    poNumber        : String;
+    EXPURCHASEORDER : String;
+    status          : String;
+    message         : String;
+    payload         : BapiPayload;
+    bapiReturn      : many BapiReturn;
   };
 
   /**

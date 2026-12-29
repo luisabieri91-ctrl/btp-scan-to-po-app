@@ -25,6 +25,42 @@ const SUPPLIER_TERMS = {
 const APPROVAL_LIMIT = 10000.0; // Freigabe-Limit: darueber keine Anlage (CHF)
 
 /**
+ * Beispiel-Mapping Zahlungsbedingung (Freitext des Angebots) -> Code
+ * PMNTTRMS, wie ihn BAPI_PO_CREATE1 im POHEADER erwartet. Die Codes sind
+ * Demo-Werte im SAP-Stil (ZBxx = eigene Zahlungsbedingungen); in
+ * Produktion kommt der Code aus der Kondition/dem Lieferantenstamm.
+ * Reihenfolge zaehlt: erster Treffer gewinnt (Skonto-Variante vor der
+ * reinen Netto-Variante), sonst Fallback 'ZB30'.
+ */
+const PAYMENT_TERMS_CODES = [
+  { pattern: /skonto/i, code: 'ZB32' }, // z. B. "30 Tage netto, 2 % Skonto innert 10 Tagen"
+  { pattern: /30\s*tage\s*netto/i, code: 'ZB30' }, // "30 Tage netto"
+];
+
+function paymentTermsCode(paymentTermsText) {
+  const text = paymentTermsText || '';
+  for (const entry of PAYMENT_TERMS_CODES) {
+    if (entry.pattern.test(text)) return entry.code;
+  }
+  return 'ZB30'; // Fallback: 30 Tage netto
+}
+
+/**
+ * Beispiel-Mapping MwSt-Satz (%) -> Steuerkennzeichen TAX_CODE der
+ * BAPI-Position (Eingangssteuer CH). Demo-Werte im SAP-Stil: 'A' +
+ * Satz x 10, zweistellig (8.1 % -> 'A81', 2.6 % -> 'A26'). In
+ * Produktion steht das Kennzeichen im Material-/Infosatz.
+ */
+const TAX_CODES = { '8.1': 'A81', '2.6': 'A26', '0.0': 'A00' };
+
+function taxCodeFor(vatRate) {
+  if (vatRate === null || vatRate === undefined || vatRate === '') return '';
+  const key = Number(vatRate).toFixed(1);
+  if (TAX_CODES[key]) return TAX_CODES[key];
+  return 'A' + String(Math.round(Number(vatRate) * 10)).padStart(2, '0');
+}
+
+/**
  * Lieferantenstamm (Mock). Merkmale steuern einzelne Pruefungen in
  * mock-po.js: blocked -> E 212, minOrderValue -> E 215,
  * deliveryDays (UTC-Wochentage, 1=Mo … 5=Fr) -> W 224.
@@ -94,4 +130,4 @@ const MATERIALS = {
   '200003': { text: 'Sandwich-Platten gemischt (Beispiel)', category: 'Lebensmittel', contractPrice: 18.5, listedIn: ['1000'], packSize: null, food: true },
 };
 
-module.exports = { PLANTS, SUPPLIER_TERMS, APPROVAL_LIMIT, MATERIALS, SUPPLIERS, supplierInfo, supplierIdFor };
+module.exports = { PLANTS, SUPPLIER_TERMS, APPROVAL_LIMIT, MATERIALS, SUPPLIERS, supplierInfo, supplierIdFor, PAYMENT_TERMS_CODES, paymentTermsCode, TAX_CODES, taxCodeFor };

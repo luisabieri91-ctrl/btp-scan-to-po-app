@@ -157,6 +157,71 @@ module.exports = cds.service.impl(async function () {
     await applyCreateDefaults(req.data);
   });
 
+  // --- Positions-PATCH: Server bleibt Autoritaet (Inline-Editierung) -------
+  // Das Freestyle-UI speichert Mengen-/Preis-Korrekturen per PATCH auf den
+  // Positionen (Update-Gruppe "itemChanges", Submit per Button "Änderungen
+  // speichern"). Damit der Server – nicht das UI – die Wahrheit besitzt:
+  //  1) Die Positionssumme wird bei jeder Mengen-/Preis-Aenderung hier neu
+  //     aus Menge x Einzelpreis berechnet (ein vom Client mitgeschickter
+  //     totalPrice-Wert wird ueberschrieben).
+  //  2) Bei einer Mengen-Aenderung wird die Verpackungseinheit aus dem
+  //     Materialstamm geprueft – exakt die Katalog-Regel 221 des BAPI-Mock
+  //     (mock-po.js, gleiche Meldung). Verstoßt die neue Menge dagegen,
+  //     wird der PATCH mit 400 abgelehnt; im $batch-Changeset des UI
+  //     rollt damit die ganze Speicherung zurueck (DB unveraendert), das
+  //     UI zeigt die deutsche Meldung und verwirft die Eingaben.
+  //  3) Nach jedem Positions-UPDATE wird der Gesamtbetrag des Kopfs aus
+  //     den Positionen neu summiert (Kopf-Summe kommt vom Server, nicht
+  //     aus dem UI).
+  // Registriert fuer die aktive Entitaet UND ihre Draft-Variante wie bei
+  // den Default-Werten oben (FE-App editiert ueber Drafts). Andere
+  // Feld-Aenderungen (z. B. confirmed per confirmItem-UPDATE) laufen
+  // unveraendert durch: Ohne quantity/unitPrice im Payload greift weder
+  // Nachrechnen noch die Verpackungs-Pruefung.
+  const itemIdOf = (req) => {
+    if (req.data && req.data.ID) return req.data.ID;
+    const params = Array.isArray(req.params) ? req.params : [];
+    const last = params[params.length - 1];
+    return last && last.ID ? last.ID : null;
+  };
+  const checkItemUpdate = async (req, itemsEntity) => {
+    if (req.data.quantity === undefined && req.data.unitPrice === undefined) return;
+    const itemId = itemIdOf(req);
+    const current = itemId
+      ? await SELECT.one.from(itemsEntity).where({ ID: itemId })
+      : null;
+    if (!current) return;
+    const qty = req.data.quantity !== undefined ? Number(req.data.quantity) : Number(current.quantity);
+    const price = req.data.unitPrice !== undefined ? Number(req.data.unitPrice) : Number(current.unitPrice);
+    if (req.data.quantity !== undefined && current.materialNumber) {
+      const mat = masterdata.MATERIALS[current.materialNumber];
+      if (mat && mat.packSize && Number.isFinite(qty) && qty % mat.packSize !== 0) {
+        req.reject(400, `Material ${current.materialNumber} ("${current.materialText}") nur in Verpackungseinheiten zu ${mat.packSize} bestellbar (Menge ${qty})`);
+      }
+    }
+    if (Number.isFinite(qty) && Number.isFinite(price)) {
+      req.data.totalPrice = Math.round(qty * price * 100) / 100;
+    }
+  };
+  const recalcRequestTotal = async (req, itemsEntity, headerEntity) => {
+    const itemId = itemIdOf(req);
+    const item = itemId
+      ? await SELECT.one.from(itemsEntity).where({ ID: itemId })
+      : null;
+    if (!item || !item.parent_ID) return;
+    const rows = await SELECT.from(itemsEntity).where({ parent_ID: item.parent_ID });
+    const sum = rows.reduce((s, r) => s + Number(r.totalPrice || 0), 0);
+    await UPDATE(headerEntity, item.parent_ID).with({
+      totalAmount: Math.round(sum * 100) / 100,
+    });
+  };
+  this.before('UPDATE', PurchaseRequestItems, (req) => checkItemUpdate(req, PurchaseRequestItems));
+  this.before('UPDATE', PurchaseRequestItems.drafts, (req) => checkItemUpdate(req, PurchaseRequestItems.drafts));
+  // After-Handler erhalten (data, req) – data ist hier nur die Anzahl
+  // betroffener Zeilen; die eigentliche Request steckt im 2. Argument.
+  this.after('UPDATE', PurchaseRequestItems, (data, req) => recalcRequestTotal(req, PurchaseRequestItems, PurchaseRequests));
+  this.after('UPDATE', PurchaseRequestItems.drafts, (data, req) => recalcRequestTotal(req, PurchaseRequestItems.drafts, PurchaseRequests.drafts));
+
   // --- Gemeinsame Extraktions-Pipeline aller drei Eingangskanaele ----------
   // PDF-Upload, Foto (clientseitig aufgenommen, hier zu PDF gemerged, F1c)
   // und E-Mail-Import schreiben ueber dieselbe Funktion in Kopf + Positionen.
@@ -462,6 +527,45 @@ module.exports = cds.service.impl(async function () {
   // anlegen (keine Rollenprüfung mehr) – aufgezeichnet wird poCreatedBy.
   // Antwort enthaelt die komplette BAPI-RETURN-Tabelle (auch im Fehlerfall,
   // Status bleibt dann "Freigegeben").
+  // Angelegte Bestellung persistieren (Kopf + Positionen + RETURN), damit
+  // beide UIs die komplette BAPI-Sicht jederzeit ueber die Navigation
+  // PurchaseRequests/purchaseOrder lesen koennen – nicht nur im
+  // Aktions-Ergebnis. Der Liefertermin der Position kommt aus der
+  // POSCHEDULE-Zeile; die X-Strukturen werden nicht persistiert (reine
+  // Uebergabe-Flags). Schreibt direkt auf das Persistenz-Modell
+  // (scan2po.*), unabhaengig von Draft-/Aktiv-Tabellen des Antrags.
+  const persistPurchaseOrder = async (requestID, result, actorId) => {
+    const db = cds.entities('scan2po');
+    const h = result.payload.POHEADER;
+    const schedByItem = {};
+    for (const s of result.payload.POSCHEDULE) schedByItem[s.PO_ITEM] = s;
+    const poId = cds.utils.uuid();
+    await INSERT.into(db.PurchaseOrders).entries({
+      ID: poId, request_ID: requestID, poNumber: result.poNumber,
+      compCode: h.COMP_CODE, docType: h.DOC_TYPE, vendor: h.VENDOR,
+      purchOrg: h.PURCH_ORG, purchGroup: h.PUR_GROUP, pmnttrms: h.PMNTTRMS,
+      currency: h.CURRENCY, docDate: h.DOC_DATE, langu: h.LANGU,
+      createdBy: h.CREATED_BY || actorId,
+    });
+    await INSERT.into(db.PurchaseOrderItems).entries(result.payload.POITEM.map((p) => ({
+      ID: cds.utils.uuid(), parent_ID: poId,
+      poItem: p.PO_ITEM, material: p.MATERIAL, shortText: p.SHORT_TEXT,
+      matlGroup: p.MATL_GROUP, plant: p.PLANT, stgeLoc: p.STGE_LOC,
+      quantity: p.QUANTITY, orderUnit: p.ORDER_UNIT, netPrice: p.NET_PRICE,
+      grPrice: p.GR_PRICE, priceUnit: p.PRICE_UNIT, taxCode: p.TAX_CODE,
+      itemCat: p.ITEM_CAT, acctAsscat: p.ACCTASSCAT, preqName: p.PREQ_NAME,
+      deliveryDate: (schedByItem[p.PO_ITEM] && schedByItem[p.PO_ITEM].DELIVERY_DATE) || null,
+    })));
+    await INSERT.into(db.PurchaseOrderReturnLines).entries(result.returnTable.map((l) => ({
+      ID: cds.utils.uuid(), parent_ID: poId,
+      msgType: l.TYPE, msgId: l.ID, msgNumber: l.NUMBER, message: l.MESSAGE,
+      logNo: l.LOG_NO, logMsgNo: l.LOG_MSG_NO,
+      messageV1: l.MESSAGE_V1, messageV2: l.MESSAGE_V2,
+      messageV3: l.MESSAGE_V3, messageV4: l.MESSAGE_V4,
+      parameter: l.PARAMETER, rowNo: l.ROW, fieldName: l.FIELD,
+    })));
+  };
+
   const doCreatePurchaseOrder = async (req, requestID, userId) => {
     const user = resolveActor(req, userId);
     if (!user) {
@@ -471,33 +575,45 @@ module.exports = cds.service.impl(async function () {
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
     if (request.poNumber) // F11 Idempotenz
       return {
-        poNumber: request.poNumber, status: request.status,
+        poNumber: request.poNumber, EXPURCHASEORDER: request.poNumber,
+        status: request.status,
         message: 'Bereits angelegt – keine Doppelanlage',
+        payload: null,
         bapiReturn: [{
           TYPE: 'S', ID: 'BAPI', NUMBER: '002',
           MESSAGE: `Bestellung ${request.poNumber} war bereits angelegt – keine Doppelanlage (Idempotenz)`,
+          LOG_NO: '', LOG_MSG_NO: '000001',
+          MESSAGE_V1: request.poNumber, MESSAGE_V2: '', MESSAGE_V3: '', MESSAGE_V4: '',
+          PARAMETER: '', ROW: 0, FIELD: '',
         }],
       };
     if (request.status !== 'Freigegeben')
       return req.error(400, `Bestellung kann erst nach der Freigabe angelegt werden (aktueller Status: ${request.status}). ` +
         'Ablauf: Erfassen → Prüfen → Freigeben → Bestellung anlegen (ab Freigegeben durch jeden Benutzer).');
     const items = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
-    const result = poMock.create(request, items);
+    const result = poMock.create(request, items, user.id);
     if (!result.ok) {
       // Mindestens eine RETURN-Zeile Typ 'E': keine Anlage. Der Status bleibt
       // bewusst "Freigegeben", damit der Antrag korrigiert (Positionen sind
       // auch im Status Freigegeben editierbar) und die Anlage wiederholt
       // werden kann. poError zeigt die erste E-Meldung.
       await UPDATE(header, requestID).with({ poError: result.error });
-      return { poNumber: null, status: request.status, message: result.error, bapiReturn: result.returnTable };
+      return {
+        poNumber: null, EXPURCHASEORDER: null, status: request.status,
+        message: result.error, payload: result.payload, bapiReturn: result.returnTable,
+      };
     }
     await UPDATE(header, requestID).with({
       status: 'BestellungAngelegt', poNumber: result.poNumber, poError: null,
       poCreatedBy: user.id, poCreatedAt: new Date().toISOString(),
     });
+    await persistPurchaseOrder(requestID, result, user.id);
+    const success = result.returnTable.find((l) => l.TYPE === 'S' && l.ID === '06');
     return {
-      poNumber: result.poNumber, status: 'BestellungAngelegt',
-      message: result.returnTable[0].MESSAGE, bapiReturn: result.returnTable,
+      poNumber: result.poNumber, EXPURCHASEORDER: result.expurchaseorder,
+      status: 'BestellungAngelegt',
+      message: success ? success.MESSAGE : `Bestellung ${result.poNumber} wurde angelegt.`,
+      payload: result.payload, bapiReturn: result.returnTable,
     };
   };
 

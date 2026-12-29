@@ -60,6 +60,10 @@ entity PurchaseRequests : cuid, managed {
   extractionRaw  : LargeString;           // DOX-JSON im Original (Audit)
   items          : Composition of many PurchaseRequestItems
                      on items.parent = $self;
+  // Angelegte Bestellung (1:1, Rueckverweis aus PurchaseOrders.request).
+  // Wird erst bei erfolgreicher Anlage geschrieben (siehe PurchaseOrders).
+  purchaseOrder  : Association to PurchaseOrders
+                     on purchaseOrder.request = $self;
 }
 
 /**
@@ -111,4 +115,74 @@ entity PurchaseRequestItems : cuid {
   confidence     : Decimal(4,3);          // DOX-Konfidenz 0..1, < 0.80 wird gelb markiert
   changedByUser  : Boolean default false; // Feld wurde im Review korrigiert
   confirmed      : Boolean default false; // Pflicht-Bestaetigung durch den Pruefer, wenn confidence < 0.80
+}
+
+/**
+ * Angelegte Bestellung (Ergebnis von BAPI_PO_CREATE1, Mock): wird bei
+ * erfolgreicher Anlage 1:1 zum Antrag persistiert, damit beide UIs die
+ * komplette BAPI-Sicht jederzeit zeigen koennen – nicht nur im
+ * Aktions-Ergebnis. Kopf-Felder als Spalten; Positionen (inkl.
+ * Liefertermin aus der Einteilung POSCHEDULE) und die RETURN-Tabelle
+ * (BAPIRET2) als Kompositionen. Die X-Strukturen (POHEADERX/POITEMX)
+ * sind reine Uebergabe-Flags des BAPI und werden nicht persistiert.
+ * In Produktion: echte Bestellung im S/4 (MM-Purchasing), hier nur die
+ * Mock-Anlage mit Demo-Nummernkreis ab 4500000101 (Seeds) bzw.
+ * 4500000123 (Laufzeit).
+ */
+entity PurchaseOrders : cuid {
+  request     : Association to PurchaseRequests; // 1:1 zum Antrag
+  poNumber    : String(10);       // EXPURCHASEORDER des BAPI
+  compCode    : String(4);        // POHEADER-COMP_CODE (Buchungskreis)
+  docType     : String(4);        // POHEADER-DOC_TYPE (Belegart, NB)
+  vendor      : String(10);       // POHEADER-VENDOR (Kreditor)
+  purchOrg    : String(4);        // POHEADER-PURCH_ORG
+  purchGroup  : String(3);        // POHEADER-PUR_GROUP
+  pmnttrms    : String(4);        // POHEADER-PMNTTRMS (Zahlungsbedingungs-Code)
+  currency    : String(3);        // POHEADER-CURRENCY
+  docDate     : Date;             // POHEADER-DOC_DATE (Belegdatum)
+  langu       : String(2);        // POHEADER-LANGU
+  createdBy   : String(12);       // POHEADER-CREATED_BY (handelnder Benutzer)
+  items       : Composition of many PurchaseOrderItems
+                  on items.parent = $self;
+  returnLines : Composition of many PurchaseOrderReturnLines
+                  on returnLines.parent = $self;
+}
+
+/** Bestellposition (POITEM + Liefertermin aus der POSCHEDULE-Zeile). */
+entity PurchaseOrderItems : cuid {
+  parent       : Association to PurchaseOrders;
+  poItem       : String(5);       // POITEM-PO_ITEM (00010, 00020, ...)
+  material     : String(40);      // POITEM-MATERIAL (leer = Freitext)
+  shortText    : String(120);     // POITEM-SHORT_TEXT
+  matlGroup    : String(20);      // POITEM-MATL_GROUP
+  plant        : String(4);       // POITEM-PLANT (Werk = Filiale)
+  stgeLoc      : String(4);       // POITEM-STGE_LOC
+  quantity     : Decimal(13,3);   // POITEM-QUANTITY
+  orderUnit    : String(3);       // POITEM-ORDER_UNIT
+  netPrice     : Decimal(15,2);   // POITEM-NET_PRICE
+  grPrice      : Decimal(15,2);   // POITEM-GR_PRICE (im Mock = NET_PRICE)
+  priceUnit    : Integer;         // POITEM-PRICE_UNIT
+  taxCode      : String(4);       // POITEM-TAX_CODE (Eingangssteuer-Kennzeichen)
+  itemCat      : String(1);       // POITEM-ITEM_CAT ('0' = normal)
+  acctAsscat   : String(1);       // POITEM-ACCTASSCAT ('' = Bestandsposition)
+  preqName     : String(12);      // POITEM-PREQ_NAME (Anforderer)
+  deliveryDate : Date;            // POSCHEDULE-DELIVERY_DATE (Einteilung 0001)
+}
+
+/** Eine Zeile der BAPI-RETURN-Tabelle in voller BAPIRET2-Struktur. */
+entity PurchaseOrderReturnLines : cuid {
+  parent    : Association to PurchaseOrders;
+  msgType   : String(1);          // TYPE (S/E/W/I/A)
+  msgId     : String(20);         // ID (Nachrichtenklasse, z. B. 'ME', '06')
+  msgNumber : String(3);          // NUMBER
+  message   : String(220);        // MESSAGE (formatierter Text)
+  logNo     : String(20);         // LOG_NO
+  logMsgNo  : String(6);          // LOG_MSG_NO (laufende Nummer)
+  messageV1 : String(50);         // MESSAGE_V1 (bei Erfolg: Bestellnummer)
+  messageV2 : String(50);         // MESSAGE_V2
+  messageV3 : String(50);         // MESSAGE_V3
+  messageV4 : String(50);         // MESSAGE_V4
+  parameter : String(32);         // PARAMETER ('POHEADER' | 'POITEM' | '')
+  rowNo     : Integer;            // ROW (0 = Kopf, sonst Positionsnummer)
+  fieldName : String(30);         // FIELD
 }
