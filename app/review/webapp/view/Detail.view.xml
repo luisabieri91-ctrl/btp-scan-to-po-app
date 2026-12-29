@@ -109,7 +109,19 @@
             <uxap:ObjectPageSubSection>
               <uxap:blocks>
                 <VBox>
-                  <Table id="itemsTable" items="{items}">
+                  <!-- Inline-Editierung der Positionen (statt SmartTable –
+                       die ist ein OData-V2-Control, der Service spricht
+                       OData V4): Die Zeilen-Kontexte der Tabelle laufen
+                       in der eigenen Update-Gruppe "itemChanges". Eingaben
+                       in Menge/Einzelpreis werden dadurch NICHT mehr
+                       sofort per PATCH geschickt, sondern erst ueber den
+                       Button "Änderungen speichern" (submitBatch) –
+                       der Server rechnet die Summen nach und validiert
+                       (u. a. Verpackungseinheit). Eingabefelder gibt es
+                       nur im Status Entwurf; sonst steht dort reiner
+                       Text (Umschaltung ueber detail>/itemsEditable,
+                       setzt der Controller aus dem Antrags-Status). -->
+                  <Table id="itemsTable" items="{path: 'items', parameters: {$$updateGroupId: 'itemChanges'}}">
                     <columns>
                       <Column><Text text="Materialtext"/></Column>
                       <Column width="7rem" hAlign="End"><Text text="Menge"/></Column>
@@ -121,9 +133,22 @@
                     <items>
                       <ColumnListItem>
                         <cells>
-                          <Input value="{materialText}" width="100%"/>
-                          <Input value="{quantity}" type="Number" textAlign="End" width="100%" change=".onItemFieldChange"/>
-                          <Input value="{unitPrice}" type="Number" textAlign="End" width="100%" change=".onItemFieldChange"/>
+                          <Input value="{materialText}" width="100%" change=".onItemFieldChange"/>
+                          <!-- Menge: im Entwurf Eingabefeld (Inline-Edit),
+                               sonst reiner Text – je ein Control sichtbar. -->
+                          <HBox width="100%">
+                            <Input value="{quantity}" type="Number" textAlign="End" width="100%"
+                              change=".onItemFieldChange" visible="{detail>/itemsEditable}"/>
+                            <Text text="{path: 'quantity', formatter: '.fmtQuantity', targetType: 'any'}"
+                              textAlign="End" width="100%" visible="{= !${detail>/itemsEditable}}"/>
+                          </HBox>
+                          <!-- Einzelpreis: gleiches Muster wie Menge. -->
+                          <HBox width="100%">
+                            <Input value="{unitPrice}" type="Number" textAlign="End" width="100%"
+                              change=".onItemFieldChange" visible="{detail>/itemsEditable}"/>
+                            <Text text="{path: 'unitPrice', formatter: '.fmtAmount', targetType: 'any'}"
+                              textAlign="End" width="100%" visible="{= !${detail>/itemsEditable}}"/>
+                          </HBox>
                           <!-- Gesamt als Text aus der ROHEN Zahl (fmtAmount,
                                de-CH) mit targetType 'any' – ohne 'any' formatiert
                                das OData-V4-Modell den Decimal vor dem Formatter
@@ -159,10 +184,101 @@
                        existiert nicht (404) und die GESAMTE Detail-View laedt nicht
                        (Regression der Design-Runde, behoben). -->
                   <OverflowToolbar>
+                    <!-- Speichern-Button der Inline-Editierung: nur
+                         sichtbar, solange ungespeicherte Positions-
+                         Aenderungen offen sind (Controller setzt
+                         detail>/hasUnsavedItemChanges). -->
+                    <Button id="saveItemsButton" text="Änderungen speichern" icon="sap-icon://save"
+                      type="Emphasized" press=".onSaveItems"
+                      visible="{detail>/hasUnsavedItemChanges}"/>
                     <Title text="Gesamt" level="H4"/>
                     <ToolbarSpacer/>
                     <Text text="{detail>/itemsTotalText}" class="detailTotalValue"/>
                   </OverflowToolbar>
+                </VBox>
+              </uxap:blocks>
+            </uxap:ObjectPageSubSection>
+          </uxap:subSections>
+        </uxap:ObjectPageSection>
+
+        <!-- Bestellung (BAPI_PO_CREATE1): die bei erfolgreicher Anlage
+             persistierte Bestellung zum Antrag (Navigation purchaseOrder,
+             1:1) mit denselben drei Bloecken wie die Fiori-Elements-
+             Object-Page: Kopfdaten der BAPI-Payload, Positionen inkl.
+             Steuerkennzeichen und Liefertermin (aus der Einteilung) und
+             die RETURN-Tabelle (BAPIRET2). Der Abschnitt ist nur sichtbar,
+             wenn eine Bestellung existiert (poNumber gesetzt); die Daten
+             kommen per OData-Navigation vom Server – kein Aktions-Ergebnis,
+             sondern jederzeit wieder lesbar. -->
+        <uxap:ObjectPageSection title="Bestellung (BAPI_PO_CREATE1)"
+          visible="{= ${poNumber} !== null &amp;&amp; ${poNumber} !== undefined &amp;&amp; ${poNumber} !== ''}">
+          <uxap:subSections>
+            <uxap:ObjectPageSubSection>
+              <uxap:blocks>
+                <VBox>
+                  <f:SimpleForm editable="false" layout="ResponsiveGridLayout" binding="{purchaseOrder}">
+                    <Label text="Bestellnummer"/><Text text="{poNumber}"/>
+                    <Label text="Belegart"/><Text text="{docType}"/>
+                    <Label text="Buchungskreis"/><Text text="{compCode}"/>
+                    <Label text="Lieferant"/><Text text="{vendor}"/>
+                    <Label text="Einkaufsorganisation"/><Text text="{purchOrg}"/>
+                    <Label text="Einkäufergruppe"/><Text text="{purchGroup}"/>
+                    <Label text="Zahlungsbedingung"/><Text text="{pmnttrms}"/>
+                    <Label text="Währung"/><Text text="{currency}"/>
+                    <Label text="Belegdatum"/><Text text="{path: 'docDate', formatter: '.fmtDate'}"/>
+                  </f:SimpleForm>
+                  <Title text="Positionen" level="H4" class="sapUiMediumMarginTop"/>
+                  <Table id="poItemsTable" items="{purchaseOrder/items}">
+                    <columns>
+                      <Column width="5rem"><Text text="Position"/></Column>
+                      <Column width="7rem"><Text text="Material"/></Column>
+                      <Column><Text text="Bezeichnung"/></Column>
+                      <Column width="5rem"><Text text="Werk"/></Column>
+                      <Column width="6rem"><Text text="Lagerort"/></Column>
+                      <Column width="6rem" hAlign="End"><Text text="Menge"/></Column>
+                      <Column width="4rem"><Text text="ME"/></Column>
+                      <Column width="8rem" hAlign="End"><Text text="Nettopreis"/></Column>
+                      <Column width="8rem"><Text text="Steuerkennzeichen"/></Column>
+                      <Column width="8rem"><Text text="Lieferdatum"/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <Text text="{poItem}"/>
+                          <Text text="{material}"/>
+                          <Text text="{shortText}"/>
+                          <Text text="{plant}"/>
+                          <Text text="{stgeLoc}"/>
+                          <Text text="{path: 'quantity', formatter: '.fmtQuantity', targetType: 'any'}" textAlign="End"/>
+                          <Text text="{orderUnit}"/>
+                          <Text text="{path: 'netPrice', formatter: '.fmtAmount', targetType: 'any'}" textAlign="End"/>
+                          <Text text="{taxCode}"/>
+                          <Text text="{path: 'deliveryDate', formatter: '.fmtDate'}"/>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
+                  <Title text="RETURN (BAPIRET2)" level="H4" class="sapUiMediumMarginTop"/>
+                  <Table id="poReturnTable" items="{purchaseOrder/returnLines}">
+                    <columns>
+                      <Column width="6rem"><Text text="Typ"/></Column>
+                      <Column width="6rem"><Text text="Klasse"/></Column>
+                      <Column width="5rem"><Text text="Nr."/></Column>
+                      <Column><Text text="Nachricht"/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <ObjectStatus text="{msgType}"
+                            icon="{= ${msgType} === 'S' ? 'sap-icon://accept' : ${msgType} === 'E' || ${msgType} === 'A' ? 'sap-icon://error' : ${msgType} === 'W' ? 'sap-icon://alert' : 'sap-icon://information'}"
+                            state="{= ${msgType} === 'S' ? 'Success' : ${msgType} === 'E' || ${msgType} === 'A' ? 'Error' : ${msgType} === 'W' ? 'Warning' : 'Information'}"/>
+                          <Text text="{msgId}"/>
+                          <Text text="{msgNumber}"/>
+                          <Text text="{message}"/>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
                 </VBox>
               </uxap:blocks>
             </uxap:ObjectPageSubSection>

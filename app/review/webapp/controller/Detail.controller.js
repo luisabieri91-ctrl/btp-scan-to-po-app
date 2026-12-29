@@ -57,11 +57,18 @@ sap.ui.define([
         .attachPatternMatched(this._onPatternMatched, this);
       // Anzeige-Modell fuer die Summenzeile der Positionen-Tabelle und
       // die Original-Beleg-Karte (welcher der drei Zustaende gilt,
-      // entscheidet _loadDocInfo pro Antrag)
+      // entscheidet _loadDocInfo pro Antrag). itemsEditable steuert die
+      // Inline-Editierung der Positionen (Eingabefelder nur im Status
+      // Entwurf, sonst Text), hasUnsavedItemChanges die Sichtbarkeit
+      // des Speichern-Buttons.
       this.getView().setModel(new JSONModel({
         itemsTotalText: "",
-        hasDoc: false, docUrl: "", isSample: false, noDoc: false
+        hasDoc: false, docUrl: "", isSample: false, noDoc: false,
+        itemsEditable: false, hasUnsavedItemChanges: false
       }), "detail");
+      // IDs der per Inline-Editierung geaenderten Positionen (Dirty-
+      // Markierung + Speichern-Button), pro Antrag frisch.
+      this._dirtyItemIds = new Set();
       this.byId("itemsTable").attachUpdateFinished(this._updateItemsTotal, this);
     },
 
@@ -83,11 +90,74 @@ sap.ui.define([
       this.getView().getModel("detail").setProperty("/itemsTotalText", sText);
     },
 
+    // --- Inline-Editierung der Positionen --------------------------------
+    // Editierbar sind Menge/Einzelpreis (und wie bisher der Material-
+    // text) NUR im Status Entwurf; die View zeigt dafuer Eingabefelder
+    // statt Text (detail>/itemsEditable). Alle Aenderungen sammeln sich
+    // in der Update-Gruppe "itemChanges" der Tabellen-Bindung und gehen
+    // erst per "Änderungen speichern" (submitBatch) an den Server.
+    _syncItemsEditable: function () {
+      var oCtx = this.getView().getBindingContext();
+      var sStatus = oCtx ? oCtx.getProperty("status") : null;
+      this.getView().getModel("detail")
+        .setProperty("/itemsEditable", sStatus === "Entwurf");
+    },
+
+    _updateSaveState: function () {
+      var bDirty = !!this._dirtyItemIds && this._dirtyItemIds.size > 0;
+      this.getView().getModel("detail")
+        .setProperty("/hasUnsavedItemChanges", bDirty);
+    },
+
+    _clearRowHighlights: function () {
+      var oTable = this.byId("itemsTable");
+      if (!oTable) { return; }
+      oTable.getItems().forEach(function (oRow) { oRow.setHighlight("None"); });
+    },
+
+    // Alle offenen Positions-Aenderungen speichern (ein $batch). Der
+    // Server rechnet Summen nach und validiert; Erfolg -> Kopf-Refresh
+    // (Gesamtbetrag, Summenzeile und Ausnahmen kommen frisch vom
+    // Server). Ablehnung -> echte deutsche Server-Meldung im Dialog
+    // und alle Zellen auf den zuletzt gespeicherten Stand zurueck
+    // (resetChanges der Gruppe), DB bleibt unveraendert.
+    onSaveItems: function () {
+      var oModel = this.getView().getModel();
+      var oReqCtx = this.getView().getBindingContext();
+      var that = this;
+      oModel.submitBatch("itemChanges").then(function () {
+        that._dirtyItemIds.clear();
+        that._clearRowHighlights();
+        that._updateSaveState();
+        MessageToast.show("Änderungen gespeichert");
+        if (oReqCtx) { oReqCtx.refresh(); }
+      }).catch(function (e) {
+        MessageBox.error(fnErrorText(e));
+        if (oModel.resetChanges) { oModel.resetChanges("itemChanges"); }
+        that._dirtyItemIds.clear();
+        that._clearRowHighlights();
+        that._updateSaveState();
+        that._updateItemsTotal();
+      });
+    },
+
     _onPatternMatched: function (oEvent) {
       var oArgs = oEvent.getParameter("arguments") || {};
       var sPath = "/PurchaseRequests(ID=" + oArgs.ID +
         ",IsActiveEntity=" + (oArgs.IsActiveEntity === "true") + ")";
       this.getView().bindElement(sPath);
+      // Inline-Editierung pro Antrag zuruecksetzen und die Editier-
+      // barkeit an den Antrags-Status koppeln: Das Change-Event der
+      // Element-Bindung feuert bei jedem (Neu-)Laden und nach jedem
+      // Refresh (z. B. Statuswechsel durch eine Aktion).
+      this._dirtyItemIds.clear();
+      this._updateSaveState();
+      var oEB = this.getView().getElementBinding();
+      if (oEB && !oEB._inlineEditHooked) {
+        oEB._inlineEditHooked = true;
+        oEB.attachChange(this._syncItemsEditable, this);
+      }
+      this._syncItemsEditable();
       var oBox = this.byId("bapiMessages");
       if (oBox) { oBox.destroyItems(); }
       // NEU-Markierung loeschen: der Antrag gilt ab dem Oeffnen der
@@ -148,6 +218,12 @@ sap.ui.define([
       return Number(v).toLocaleString("de-CH",
         { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     },
+    // Menge in der Nur-Lese-Anzeige (Inline-Editierung ausserhalb des
+    // Entwurfs): Schweizer Gruppierung, bis zu 3 Dezimalstellen.
+    fmtQuantity: function (v) {
+      if (v === null || v === undefined || v === "") { return "–"; }
+      return Number(v).toLocaleString("de-CH", { maximumFractionDigits: 3 });
+    },
     // Confidence als Prozentwert ("93 %") statt roher Dezimalzahl
     // ("0.930") – die Farbe (Warning/Success) setzt die View per
     // Expression Binding auf denselben Rohwert.
@@ -194,6 +270,10 @@ sap.ui.define([
 
     // Menge/Einzelpreis geaendert -> Positionssumme sofort nachrechnen,
     // damit Kopf- und Positionssummen konsistent bleiben (Server validiert).
+    // Die Aenderung geht NICHT sofort an den Server: Sie sammelt sich in
+    // der Update-Gruppe "itemChanges" und wird erst per "Änderungen
+    // speichern" abgeschickt (onSaveItems). Die Zeile wird als geaendert
+    // markiert (Highlight-Balken) und der Speichern-Button eingeblendet.
     onItemFieldChange: function (oEvent) {
       var oCtx = oEvent.getSource().getBindingContext();
       var fQty = parseFloat(oCtx.getProperty("quantity"));
@@ -203,6 +283,14 @@ sap.ui.define([
         oCtx.setProperty("changedByUser", true);
         this._updateItemsTotal();
       }
+      var sItemId = oCtx ? oCtx.getProperty("ID") : null;
+      if (sItemId) { this._dirtyItemIds.add(sItemId); }
+      var oCtrl = oEvent.getSource();
+      while (oCtrl && !(oCtrl.isA && oCtrl.isA("sap.m.ColumnListItem"))) {
+        oCtrl = oCtrl.getParent();
+      }
+      if (oCtrl) { oCtrl.setHighlight("Information"); }
+      this._updateSaveState();
     },
 
     _callAction: function (name, mParams) {
