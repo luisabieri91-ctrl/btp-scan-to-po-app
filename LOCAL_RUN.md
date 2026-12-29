@@ -1185,3 +1185,132 @@ CDN-Mirror; Schreib-Tests auf einer DB-Kopie, Seed-DB unverändert –
   `/sap/bc/lrep/flex/…`, ohne die der Start ausdrücklich weiterläuft.)
   Auf dem Mac nach `git pull` den Server neu starten und die Seite
   hart neu laden (Cmd+Shift+R).
+
+## 13. SmartTable-Migration der Freestyle-Liste (2026-12-29)
+
+**Entscheidung:** Nach dem Versuch in Abschnitt 12 hat die Anwenderin
+die SmartTable-Form ausdrücklich gutgeheissen und die formale
+Migration angeordnet („SmartTable direkt das M Table ersetzen"). Die
+Liste der Freestyle-App (`app/review/webapp`) läuft jetzt produktiv
+auf der SmartTable; die Versuchsseite (`app/smarttable-test`) bleibt
+unverändert bestehen, die Fiori-Elements-App ist nicht angefasst.
+
+**Geänderte Dateien** (nur Freestyle-App):
+- `app/review/webapp/view/List.view.xml` – neu aufgebaut:
+  SmartFilterBar im DynamicPage-Header, darunter der Visual Filter
+  (ColumnMicroChart, unverändert) und die SmartTable
+  (`sap.ui.comp.smarttable.SmartTable`, `tableType="Table"`,
+  `editable="true"`) mit eigener Grid Table als Inhalt
+  (Mehrfachauswahl + Navigations-Row-Action). Die Custom-Toolbar der
+  SmartTable trägt alle bisherigen Aktionen: E-Mail-Eingang, die drei
+  Workflow-Aktionen auf der Auswahl (Als geprüft markieren /
+  Freigeben / Bestellung anlegen), Foto aufnehmen, PDF hochladen
+  (Menü inkl. Beispiele A–E) sowie „Änderungen speichern /
+  verwerfen" für die Zellen-Bearbeitung.
+- `app/review/webapp/controller/List.controller.js` – Modell-Split
+  und neue Verdrahtung (siehe unten); entfernt wurden die
+  handgebaute Filterleiste (Eingabefelder, Suchhilfen, Sortier-
+  Auswahl – ersetzt durch SmartFilterBar + Personalisierung).
+- `app/review/webapp/annotations/annotations.xml` – NEU: lokale
+  Annotationen für die SmartTable (LineItem / SelectionFields /
+  HeaderInfo, voll qualifizierte Terme wie im Versuch). Status-Spalte
+  zeigt `statusText` inkl. Criticality-Farbe aus `statusCriticality`.
+- `app/review/webapp/manifest.json` – zusätzlicher OData-V2-
+  Datenquelleneintrag (`v2Service` + `localAnnotations`), benanntes
+  Modell `v2` (TwoWay, Batch) und die Libs `sap.ui.comp` /
+  `sap.ui.table`.
+- `app/review/webapp/index.html` – Bootstrap auf UI5 **1.120.54**
+  angehoben (Grund wie in Abschnitt 12: In der öffentlichen
+  1.120.0-Distribution fehlt `sap/ui/fl/write/api/FieldExtensibility.js`,
+  ohne die die SmartTable mit ModuleError weiss bleibt).
+
+**Architektur: V2-Liste + V4-Detail.**
+- Smart Controls brauchen ein OData-V2-Modell als **unbenanntes**
+  Modell. Der List-Controller setzt deshalb in `onInit` das
+  V2-Modell als Default-Modell **dieser View** (und zusätzlich direkt
+  auf SmartTable/SmartFilterBar); das Komponenten-Default-Modell V4
+  bleibt in der Liste unter dem Namen `v4` erreichbar und bedient
+  Uploads, die Workflow-Aktionen (ungebundene Aktionen mit
+  `requestID`-Parameter, Aufrufmuster wie beim E-Mail-Import) und die
+  Chart-Aggregation. Die Detailansicht läuft unverändert komplett
+  auf V4 (eigene View, Komponenten-Default).
+- **Navigation:** Die Zeilen der Grid Table haben eine
+  Navigations-Row-Action (Pfeil am rechten Zeilenende, bei Hover
+  sichtbar). Sie ruft dieselbe Route wie früher
+  (`request/{ID}/{IsActiveEntity}`). Ein einfacher Klick in eine
+  Zelle navigiert bewusst NICHT – er soll bearbeiten.
+  (Umsetzungsdetail: Die Aggregationsart heisst
+  `sap.ui.table.RowAction` – eine Klasse `RowActionTemplate` gibt es
+  im UI5-Distributionsumfang nicht, ihr Einsatz endet in einem
+  ModuleError beim Laden.)
+- **Filial-Filter des Visual Filters:** Die angeklickte Säule wird
+  in `onBeforeRebindTable` als zusätzlicher `plant`-Filter an die
+  SmartTable-Bindung gegeben (UND-Verknüpfung mit den
+  SmartFilterBar-Filtern).
+- **Statusanzeige:** Gelöst über die Annotationen – die Spalte zeigt
+  den berechneten Text (`Geprüft`, `Bestellung angelegt`) samt
+  Criticality-Farbgebung statt des Rohcodes. Gefiltert wird in der
+  SmartFilterBar weiterhin über den Rohcode (`status`, z. B.
+  `Entwurf`), weil `statusText` berechnet und nicht filterbar
+  gedacht ist.
+- **Zellen-Bearbeitung:** Wie im Versuch – direktes MERGE auf die
+  **aktiven** Instanzen per `@odata.draft.bypass`, gesammelt im
+  V2-Modell und per „Änderungen speichern" als $batch abgeschickt.
+  Keine Draft-Isolation, keine Aktivierung; Änderungen sind sofort
+  aktiv. Wer den Draft-Fluss braucht, nimmt die Detailansicht (V4)
+  oder die Fiori-Elements-App.
+- **Nicht übernommen:** Das NEU-Badge der alten Liste (Feld `isNew`)
+  wird in der Grid Table nicht mehr als Spalten-Badge gezeigt (die
+  Detailansicht löscht die Markierung weiterhin per `markSeen`).
+  Beträge formatiert die SmartTable über den OData-Typ nach
+  Browser-Locale (de-CH-Browser zeigen Schweizer Format); die alte
+  Liste hatte per Formatter fest de-CH erzwungen.
+
+**Verifikation** (Headless-Chrome/CDP, echte Tastatur-/Maus-Eingaben,
+UI5 1.120.54 über lokalen Mirror; Schreib-Tests auf einer DB-Kopie,
+Seed-DB des echten Projekts danach erneut geprüft: 9 Anträge /
+CHF 10'527 unverändert):
+- Liste rendert alle 9 Anträge in der SmartTable; Status-Spalte mit
+  Texten statt Rohcodes; Chart darüber rendert (3 Filialen,
+  CHF 5'588 / 3'705 / 1'234 = 10'527).
+- Personalisierung: „View Settings"-Dialog (Spalten/Sortierung/
+  Filter) öffnet und schliesst.
+- Excel-Export lädt `Anträge.xlsx` mit allen 9 Datensätzen herunter
+  (Inhalt geprüft).
+- Filter Status = `Entwurf` über die SmartFilterBar liefert exakt
+  die 2 Entwurfs-Anträge.
+- Zellen-Edit (Zahlungsbedingung eines Entwurfs) → „Änderungen
+  speichern" → Wert per V2-API als gespeichert verifiziert.
+- Row-Action-Navigation öffnet die Detailansicht (V4); dort
+  „Bestellung anlegen" an einem freigegebenen Antrag ausgeführt →
+  Bestellung 4500000123 angelegt, BAPI-Abschnitt inkl. RETURN-Tabelle
+  (S / 06 / 311) wird angezeigt, Status wechselt auf
+  „Bestellung angelegt".
+- Kein ModuleError, kein FieldExtensibility-404. Die übrigen
+  Konsolen-Einträge sind vorbekannt und harmlos
+  (Component-preload-Probe, LREP-Flex-Endpunkte, SourceDocuments-
+  Existenzprobe der Detailansicht). In der unveränderten
+  Detailansicht fällt weiterhin eine vorbestehende, nicht blockierende
+  FormatException-Meldung zu einer `enabled`-Expression-Bindung auf;
+  die Buttons verhalten sich korrekt.
+
+**Beobachtung am Rande (vorbestehend, nicht Teil dieser Migration):**
+Nach dem Speichern einer Zellen-Änderung vergibt der Service die
+Angebotsnummer neu (im Test wurde aus ANG-2026-1301 nach dem
+Zahlungsbedingungs-Edit ANG-2026-1312, gleiche ID) – dasselbe
+Verhalten war schon im Versuch (Abschnitt 12) aufgefallen
+(dort 1314 → 1315). Es kommt aus der Server-Nummernvergabe beim
+Update, nicht aus der SmartTable.
+
+**Rollback:** Die alte sap.m.Table-Liste ist nicht als Datei
+abgelegt, sondern über die Git-Historie wiederherstellbar:
+Stand vor der Migration = Commit `4cf55cc4` (Dateien
+`app/review/webapp/view/List.view.xml` und
+`app/review/webapp/controller/List.controller.js` von dort
+zurückholen; Manifest/Index/Annotationen entsprechend zurücksetzen).
+
+**Öffnen (lokal, nach `npm start`):**
+- Freestyle-App (jetzt mit SmartTable-Liste):
+  http://localhost:4004/review/webapp/index.html
+- Auf dem Mac nach `git pull` den Server neu starten und die Seite
+  hart neu laden (Cmd+Shift+R).
