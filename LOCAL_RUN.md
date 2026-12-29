@@ -2325,3 +2325,49 @@ Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
 **Rollback-Punkt:** Commit `521224c8` (Stand nach Abschnitt 26) —
 `app/review/webapp/controller/List.controller.js` von dort
 zurückholen genügt.
+
+---
+
+## 28. Root-URL leitet auf die Launchpad-Startseite um (2026-12-29)
+
+**Anlass:** Die Anwenderin hat um 22:23 Uhr einen Screenshot der
+Root-URL (`https://scan-to-po.onrender.com/`) geschickt: Dort stand
+immer noch die dunkelblaue Standard-Seite „Welcome to @sap/cds
+Server" mit der Liste der Web Applications und Service Endpoints –
+das neu gestaltete Launchpad (§26/Restyle) hängt nur unter
+`/home/webapp/index.html`, die Haustür `/` zeigte weiter die
+CDS-Standardseite („es hat sich nichts geändert").
+
+**Änderung** (genau eine neue Datei, sonst nichts angefasst):
+- `app/index.html` (neu, im `app/`-Ordner neben `home`, `review`,
+  `fiori-elements`, `analytics`): CAP liefert eine eigene
+  `./app/index.html` an der Root-URL anstelle der generierten
+  Welcome-Page aus (die Standardseite selbst verweist auf diese
+  Möglichkeit: „You can replace it with a custom ./app/index.html").
+  Die Seite leitet sofort auf `/home/webapp/index.html` um:
+  Meta-Refresh (0 Sekunden) plus `window.location.replace(...)`
+  als JavaScript-Absicherung (ersetzt den Historien-Eintrag, damit
+  der Zurück-Button nicht in der Weiterleitung landet). Für den
+  Fall, dass eine Weiterleitung blockiert wird, zeigt die Seite
+  einen markierten Fallback: Pflaumen-Hintergrund `#3D1745`,
+  Elfenbein-Text, Titel „Scan-to-PO" und ein Button „Zum
+  Startbereich" auf `/home/webapp/index.html`. Keine Abhängigkeiten,
+  kein Build-Schritt.
+
+**Verifikation lokal** (Server auf Port 4004):
+- `GET /` → HTTP 200 mit der neuen Weiterleitungsseite (Meta-Refresh
+  + `location.replace` + Fallback-Link im Body); der String
+  „Welcome to @sap/cds" kommt nicht mehr vor.
+- `GET /home/webapp/index.html` → HTTP 200 (Startseite, Ziel der
+  Weiterleitung).
+
+**Live (Render):** Nach dem Push deployt Render automatisch neu;
+die Root-URL liefert danach dieselbe Weiterleitungsseite und landet
+auf der neuen Startseite (per `curl` geprüft, siehe Commit unten).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Root-URL hart neu laden. Kein `npm install`, kein `cds deploy`
+(keine Modell-/Service-Änderung).
+
+**Rollback:** `app/index.html` löschen genügt – CAP fällt dann auf
+die generierte Welcome-Page zurück.
