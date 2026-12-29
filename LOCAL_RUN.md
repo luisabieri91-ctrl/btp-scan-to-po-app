@@ -723,3 +723,111 @@ Nach dem Fix rendert die Liste per Headless-Render sofort alle
 unverändert. Verbleibende Console-Einträge sind Standalone-Rauschen
 (LREP-Flex-404 „Application startup continues", P13n-Deprecation,
 `storeInnerAppStateAsync` ohne ushell) und blockieren nichts.
+
+## 10. BTP-Deployment (Packaging vorbereitet, noch kein Account)
+
+Stand: Das Deployment-Packaging ist fertig vorbereitet und lokal validiert,
+es existiert aber noch **kein BTP-Account** – es wurde nichts deployed.
+Ziel: Am Account-Tag (SAP-Free-Tier-Rückmeldung steht aus) ist das
+Deployment ein geführter Durchlauf statt eines neuen Projekts.
+
+### Was jetzt vorbereitet ist
+
+| Baustein | Datei(en) | Inhalt |
+|---|---|---|
+| MTA-Descriptor | `mta.yaml` | Module: CAP-Service (`gen/srv`), HANA-Deployer (`gen/db`), AppRouter, beide Frontends als HTML5-Apps + Content-Modul. Ressourcen: HANA (`hana`, Plan `hdi-shared`), XSUAA (`application`), HTML5 Application Repository (`app-host` + `app-runtime`), Destination (`lite`, ohne Inhalte) |
+| Profil-Umschaltung | `package.json` (`cds.requires`) | Default/lokal: SQLite + Demo-Auth wie bisher. Profil `production`: DB `kind: "hana"` (Treiber `@cap-js/hana`) + Auth `kind: "xsuaa"` (`@sap/xssec`). Kein Code-Fork – nur Konfiguration |
+| XSUAA-Rollenmodell | `xs-security.json` | Scopes + Role Templates für die vier Geschäftsrollen **Erfasser, Pruefer, Freigeber, Einkaeufer** (1:1 zu den Demo-Rollen USER01–USER04) |
+| AppRouter | `approuter/` (`xs-app.json`, `@sap/approuter`) | Einziger Einstiegspunkt. Routen: `/review/**` → Freestyle-App, `/fiori-elements/**` → FE-App (beide aus dem HTML5-Repo, Runtime-Service), `/odata/v4/scan-to-po/**` → CAP-Service (Destination `scan-to-po-srv` aus der `srv-api`-Provides, `forwardAuthToken: true`, CSRF-Schutz an). `authenticationMethod: "route"` (XSUAA) |
+| UI-ZIP-Helfer | `tools/make-app-zip.js` | Dependency-freier ZIP-Writer; der MTA-Build zippt damit beide `webapp`-Ordner unter den App-Namen (`scan2po.review.zip`, `scan2po.fiorielements.zip`, manifest.json an der ZIP-Wurzel) |
+
+### Identität: Demo lokal, JWT in Produktion (ehrlicher Zwischenstand)
+
+- **Lokal ändert sich nichts**: Der Demo-Flow (`userId`-Parameter +
+  `DEMO_USERS`, Mocked Auth) läuft exakt wie bisher – per Smoke-Test
+  vorher/nachher verifiziert (9 Anträge, CHF 10'527, Workflow-Aktion und
+  Vier-Augen-Ablehnung identisch).
+- **Im production-Profil** liest der Service den Akteur aus dem JWT:
+  `srv/service.js` enthält dafür `resolveActor`/`actorFromJwt` – strikt
+  additiv und nur aktiv, wenn das Profil `production` läuft. ID =
+  `req.user.id`, Rolle = erste der vier Geschäftsrollen, die der Benutzer
+  per Role Collection hat (`req.user.is(...)`). Die Vier-Augen-Vergleiche
+  laufen dann über die echte Benutzer-ID; der `userId`-Parameter ist in
+  Produktion wirkungslos.
+- **Bewusst nicht vorgetäuscht**: Die Zuordnung realer Benutzer zu Role
+  Collections passiert im BTP-Cockpit und kann erst mit echtem Account
+  angelegt und End-to-End verifiziert werden (Login → Token → Rolle →
+  Vier-Augen mit zwei echten Benutzern). CDS-seitige `@requires`-Restriktionen
+  wurden absichtlich nicht ergänzt – die Rollenlogik bleibt in den
+  Action-Handlern wie lokal.
+
+### Deploy-Sequenz am Account-Tag (exakt)
+
+Voraussetzungen: Subaccount + laufende **SAP-HANA-Cloud-Instanz** (muss
+vorher im HANA-Cloud-Cockpit angelegt/gestartet sein – das MTA legt nur
+den HDI-Container an), Entitlements für `hana/hdi-shared`,
+`xsuaa/application`, `html5-apps-repo` (`app-host`, `app-runtime`),
+`destination/lite`; `cf`-CLI eingeloggt (`cf login`, API-Endpoint der
+Region, Org + Space gewählt).
+
+```bash
+# 1. Build-Artefakte für das production-Profil erzeugen (gen/srv + gen/db)
+CDS_ENV=production npx cds build
+
+# 2. MTAR bauen (mbt = Cloud MTA Build Tool)
+mbt build --mtar scan-to-po.mtar        # Ergebnis: mta_archives/scan-to-po.mtar
+
+# 3. Deployen – legt in dieser Reihenfolge an: Service-Instanzen
+#    (HDI-Container, XSUAA, HTML5-Repo Host/Runtime, Destination),
+#    dann DB-Deployer (HDI-Deployment der Tabellen/Views), dann
+#    CAP-Service, HTML5-Inhalte und zuletzt den AppRouter.
+cf deploy mta_archives/scan-to-po.mtar
+
+# 4. Prüfen
+cf apps                                 # srv, db-deployer (stopped ok), approuter laufen
+# Einstieg: URL der scan-to-po-approuter-App öffnen -> XSUAA-Login ->
+# Freestyle-App; FE-App unter /fiori-elements/
+```
+
+### Was account-abhängig bleibt (nicht Teil dieses Packagings)
+
+1. **HANA-Cloud-Instanz** provisionieren/starten und dem Subaccount
+   zuordnen (das MTA referenziert nur den `hdi-shared`-Container).
+2. **Role Collections** im BTP-Cockpit anlegen (je eine pro Geschäftsrolle
+   mit dem gleichnamigen Role Template aus `xs-security.json`) und den
+   echten Benutzern zuweisen; danach die Vier-Augen-Kette mit zwei echten
+   Logins verifizieren (siehe oben).
+3. **DOX**: Document-Information-Extraction-Service abonnieren + Service
+   Key erstellen, dann `srv/mock-dox.js` durch den echten REST-Aufruf
+   ersetzen (Schnittstelle/Ergebnis-Shape bleiben gleich). Bis dahin
+   bleibt die Extraktion auch auf BTP der Mock.
+4. **Destination Richtung S/4**: Destination-Service-Instanz wird per MTA
+   angelegt, aber ohne Inhalte. Eine Destination (z. B. `S4_PO_API` über
+   Cloud Connector) entsteht erst, wenn ein echtes S/4-System erreichbar
+   ist – **bis dahin bleibt die Bestellanlage der BAPI-Mock**, auch nach
+   einem BTP-Deployment.
+5. **Event Mesh / Integration Suite** sind weiterhin nur Zielbild (§7),
+   nicht Bestandteil dieses MTAs.
+
+### Validierungsstand dieses Packagings (hier ausgeführt)
+
+- JSON/YAML-Syntax aller neuen Dateien geprüft (package.json,
+  xs-security.json, approuter/package.json, approuter/xs-app.json,
+  mta.yaml); `node --check srv/service.js` ok.
+- Lokaler Smoke-Test (Default-Profil, frischer Seed) **vor und nach** der
+  Service-Änderung: 9 Anträge, Summe CHF 10'527,
+  `createPurchaseOrder` (USER04) erfolgreich, Vier-Augen-Ablehnung
+  (`markReviewed` durch den Erfasser) mit identischem Meldungstext.
+  Beide UIs + `$metadata` per HTTP 200.
+- `CDS_ENV=production npx cds build` läuft durch und erzeugt `gen/srv`
+  und `gen/db` (HDB-Tabellen/Views).
+- `mbt build` (Cloud MTA Build Tool 1.2.75) läuft durch; das erzeugte
+  MTAR wurde geöffnet und inspiziert: AppRouter-, DB-Deployer- und
+  Service-ZIPs vorhanden, und das Content-Modul enthält jetzt beide
+  App-ZIPs (`scan2po.review.zip` mit 12 Dateien, `scan2po.fiorielements.zip`
+  mit 4 Dateien, jeweils manifest.json an der Wurzel, ZIP-Integrität ok).
+  (Erster Build-Anlauf hatte hier ein leeres Content-ZIP – behoben durch
+  die Custom-Builder-ZIPs oben.)
+- **Nicht** verifiziert (braucht den Account): `cf deploy` selbst,
+  XSUAA-Login/Token-Fluss und das HDI-Deployment gegen eine echte
+  HANA-Cloud-Instanz.
