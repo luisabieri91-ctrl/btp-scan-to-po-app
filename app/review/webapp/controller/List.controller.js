@@ -5,14 +5,23 @@ sap.ui.define([
   "sap/ui/model/json/JSONModel",
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
-  "sap/ui/model/Sorter",
-  "sap/m/SelectDialog",
-  "sap/m/StandardListItem",
   "sap/suite/ui/microchart/ColumnMicroChartData"
-], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, Sorter, SelectDialog, StandardListItem, ColumnMicroChartData) {
+], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, ColumnMicroChartData) {
   "use strict";
-  // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integriertes
-  // Beispiel-Angebot) erzeugen je einen neuen Antrag und rufen danach
+  // Listenansicht nach der SmartTable-Migration (LOCAL_RUN Abschnitt 13).
+  //
+  // Modell-Split: Die SmartTable + SmartFilterBar arbeiten mit dem
+  // OData-V2-Endpunkt (/odata/v2/scan-to-po) – Smart Controls brauchen
+  // ein V2-Modell als UNBENANNTES Modell. Darum setzt onInit das
+  // V2-Modell als Default-Modell dieser View (und zusaetzlich direkt
+  // auf den beiden Smart Controls); das V4-Modell der Komponente
+  // bleibt unter dem Namen "v4" erreichbar und bedient weiterhin:
+  // Upload-/Workflow-Aktionen, die Chart-Aggregation und – ueber die
+  // eigene View – die Detailansicht (dort gilt weiter das
+  // Komponenten-Default-Modell V4).
+  //
+  // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integrierte
+  // Beispiel-Angebote) erzeugen je einen neuen Antrag und rufen danach
   // dieselbe CAP-Action uploadAndExtract auf. Unterschied ist nur
   // sourceType + pageCount (Foto: Anzahl der Bilder, die serverseitig in
   // Aufnahmereihenfolge zu einer PDF gemerged werden, F1c).
@@ -20,10 +29,9 @@ sap.ui.define([
   // als userId mitgegeben – der Server prueft die Rolle (Funktionstrennung).
   // Die Seite ist als Analytical List Page gestaltet: der Visual Filter
   // (ColumnMicroChart, Betrag nach Filiale) wird per serverseitiger
-  // $apply-Aggregation aus ALLEN Antraegen berechnet, die Filterleiste
-  // wirkt nur auf die Tabelle. Lieferant/Filiale sind Inputs mit Suchhilfe
-  // (Value Help) und Vorschlagsliste; die Vorschlagsdaten stehen im
-  // "vh"-Modell.
+  // $apply-Aggregation (V4) aus ALLEN Antraegen berechnet; sein
+  // Filial-Filter wird in onBeforeRebindTable als zusaetzlicher Filter
+  // an die SmartTable-Bindung gegeben.
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
 
   // Verstaendlichen Fehlertext aus einem OData-V4-Rejection-Fehler
@@ -57,18 +65,24 @@ sap.ui.define([
   return Controller.extend("scan2po.review.controller.List", {
 
     onInit: function () {
+      var oComponent = this.getOwnerComponent();
+      var oView = this.getView();
+      var oV2 = oComponent.getModel("v2");
+      // V2 als Default-Modell dieser View (SmartTable/SmartFilterBar
+      // lesen ihr OData-Modell unbenannt) und zusaetzlich direkt auf
+      // den Smart Controls gesetzt, damit sie nie das V4-Modell sehen.
+      // V4 bleibt als benanntes Modell "v4" fuer Aktionen/Chart.
+      oView.setModel(oV2);
+      oView.setModel(oComponent.getModel(), "v4");
+      this.byId("smartTable").setModel(oV2);
+      this.byId("smartFilterBar").setModel(oV2);
       // Aktiver Filial-Filter des Visual Filters (Werksnummer oder "")
       this._sPlantFilter = "";
+      // Ausgewaehlte Zeilen der Grid Table als reine Datenobjekte
+      // (aus den V2-Kontexten); die Workflow-Aktionen laufen ueber V4.
+      this._aSelectedRows = [];
       // View-Modell fuer die Listen-Aktions-Buttons: aktiv nur mit Auswahl
-      this.getView().setModel(new JSONModel({ hasSelection: false }), "view");
-      // Vorschlags-/Suchhilfe-Daten fuer die Filter-Inputs (Lieferant/Filiale)
-      this.getView().setModel(new JSONModel({ suppliers: [], plants: [] }), "vh");
-      this._aSuppliers = [];
-      this._aPlants = [];
-      // Saeulen-Chart aktualisieren, sobald die Tabelle neue Daten hat
-      this.byId("requestsTable").attachUpdateFinished(function () {
-        this._refreshAnalytics();
-      }, this);
+      oView.setModel(new JSONModel({ hasSelection: false }), "view");
       // Aktive Saeule nach jedem Rendering markieren (die Saeulen werden
       // bei jedem Refresh neu aufgebaut, die Markierung muss nachziehen)
       var oChart = this.byId("plantChart");
@@ -78,42 +92,87 @@ sap.ui.define([
           onAfterRendering: function () { that._markActiveColumn(); }
         });
       }
-      this._applySort();
-      // Suchhilfe-Dialoge SOFORT anlegen und als Dependents registrieren.
-      // Vorher wurden sie erst im valueHelpRequest-Handler lazy erzeugt und
-      // im selben Tick geoeffnet – mit einer Items-Bindung, deren Daten
-      // (vh-Modell) zu dem Zeitpunkt oft noch gar nicht geladen waren;
-      // der Dialog kam dann leer bzw. gar nicht hoch. Jetzt: Dialoge
-      // existieren ab onInit, das vh-Modell wird explizit gesetzt und
-      // _openValueHelp wartet bei Bedarf die Daten ab.
-      this._vhDialogs = {};
-      try {
-        this._vhDialogs = {
-          supplier: this._createValueHelpDialog("supplier"),
-          plant: this._createValueHelpDialog("plant")
-        };
-        Object.keys(this._vhDialogs).forEach(function (sKind) {
-          this.getView().addDependent(this._vhDialogs[sKind]);
-        }, this);
-      } catch (e) {
-        // Die Suchhilfe darf NIE die ganze View mitreissen: Fehler nur
-        // loggen; die Dialoge werden beim ersten Oeffnen erneut versucht
-        // (siehe _openValueHelp). Genau dieser Fehler trat mit
-        // bindItems auf und legte die komplette Listenansicht lahm.
-        console.error("Suchhilfe-Dialoge konnten nicht angelegt werden", e);
-        this._vhDialogs = {};
+      this._refreshAnalytics();
+    },
+
+    // --- SmartTable: Rebind-Hook + Aktualisierung ---------------------------
+
+    // Vor jedem (Re-)Bind der SmartTable: den Filial-Filter des Visual
+    // Filters als zusaetzlichen Filter an die Bindung geben (wird mit
+    // den SmartFilterBar-Filtern UND-verknuepft) und den Chart auf den
+    // aktuellen Datenstand ziehen.
+    onBeforeRebindTable: function (oEvent) {
+      var mParams = oEvent.getParameter("bindingParams");
+      if (mParams && this._sPlantFilter) {
+        if (!mParams.filters) { mParams.filters = []; }
+        mParams.filters.push(new Filter("plant", FilterOperator.EQ, this._sPlantFilter));
       }
+      this._refreshPlantChart();
     },
 
-    // Betrag in der Tabelle: Schweizer Zahlenformat (1'312.00),
-    // die Waehrung kommt als Unit daneben ({currency}).
-    fmtAmount: function (v) {
-      if (v === null || v === undefined || v === "") { return ""; }
-      return Number(v).toLocaleString("de-CH",
-        { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    _refreshTable: function () {
+      this.byId("smartTable").rebindTable(true);
     },
 
-    // --- Analytical-Teil: Saeulen-Chart, Filter-Optionen --------------------
+    // --- Zellen-Bearbeitung (OData V2, direkt auf aktive Instanzen) ---------
+
+    // Die SmartTable laesst die Zellen direkt bearbeiten (editable=true);
+    // die Aenderungen sammelt das OData-V2-Modell und schickt sie erst
+    // mit submitChanges() als $batch-Changeset an den Server. Grundlage
+    // ist das direkte MERGE auf AKTIVE Instanzen, das der Service per
+    // @odata.draft.bypass erlaubt – es wird KEIN Draft durchlaufen
+    // (keine Draft-Isolation, keine Aktivierung; Aenderungen sind
+    // sofort aktiv). Uebernommen aus der SmartTable-Versuchsseite.
+    onSaveChanges: function () {
+      var oModel = this.getView().getModel("v2");
+      if (!oModel.hasPendingChanges()) {
+        MessageToast.show("Keine Änderungen vorhanden.");
+        return;
+      }
+      var that = this;
+      oModel.submitChanges({
+        success: function (oData) {
+          var aErrors = [];
+          var aResponses = (oData && oData.__batchResponses) || [];
+          aResponses.forEach(function (oResponse) {
+            var aChangeResponses = oResponse.__changeResponses || [];
+            aChangeResponses.forEach(function (oChange) {
+              var iStatus = parseInt(oChange.statusCode || oChange.response && oChange.response.statusCode, 10);
+              if (iStatus >= 400) {
+                var sMsg = "HTTP " + iStatus;
+                try {
+                  var oBody = JSON.parse(oChange.response.body);
+                  sMsg += ": " + ((oBody.error && oBody.error.message && oBody.error.message.value) || "");
+                } catch (e) { /* Rohmeldung reicht */ }
+                aErrors.push(sMsg);
+              }
+            });
+            if (oResponse.response && parseInt(oResponse.response.statusCode, 10) >= 400 && !oResponse.__changeResponses) {
+              aErrors.push("HTTP " + oResponse.response.statusCode);
+            }
+          });
+          if (aErrors.length) {
+            MessageBox.error("Speichern fehlgeschlagen:\n" + aErrors.join("\n"));
+          } else {
+            MessageToast.show("Änderungen gespeichert.");
+            // Betraege koennen sich geaendert haben -> Chart nachziehen
+            that._refreshPlantChart();
+          }
+        },
+        error: function (oError) {
+          var sMsg = (oError && oError.responseText) || "Unbekannter Fehler";
+          MessageBox.error("Speichern fehlgeschlagen:\n" + sMsg);
+        }
+      });
+    },
+
+    onResetChanges: function () {
+      var oModel = this.getView().getModel("v2");
+      oModel.resetChanges();
+      MessageToast.show("Änderungen verworfen.");
+    },
+
+    // --- Analytical-Teil: Saeulen-Chart --------------------------------------
 
     // Kurzes Format fuer die Chart-Werte: ganze Franken ohne Dezimalen
     // ("CHF 5'588").
@@ -123,27 +182,15 @@ sap.ui.define([
     },
 
     _refreshAnalytics: function () {
-      var oModel = this.getView().getModel();
-      if (!oModel) { return Promise.resolve(); }
-      var oLB = oModel.bindList("/PurchaseRequests");
-      var that = this;
-      // Saeulen-Chart separat per $apply-Aggregation laden (Fehler dort
-      // duerfen die Wertelisten-Aktualisierung nicht blocken)
-      this._refreshPlantChart();
-      return oLB.requestContexts(0, 500).then(function (aCtx) {
-        var aData = aCtx.map(function (c) { return c.getObject() || {}; });
-        that._fillFilterOptions(aData);
-      }).catch(function () { /* Analytics sind Anzeige, kein Blocker */ });
+      return this._refreshPlantChart();
     },
 
-    // Chart-Daten per serverseitiger Aggregation: $apply mit
-    // groupby((plant, storeName), aggregate(totalAmount with sum)) –
-    // der Server rechnet, die Saeulen zeigen also immer den aktuellen
-    // Gesamtbetrag pro Filiale (keine hartcodierten Werte). UI5 1.120
-    // unterstuetzt dafuer die $$aggregation-Bindung (das Aggregat traegt
-    // denselben Namen wie die aggregierte Eigenschaft).
+    // Chart-Daten per serverseitiger Aggregation ueber das V4-Modell:
+    // $apply mit groupby((plant, storeName), aggregate(totalAmount
+    // with sum)) – der Server rechnet, die Saeulen zeigen also immer
+    // den aktuellen Gesamtbetrag pro Filiale (keine hartcodierten Werte).
     _refreshPlantChart: function () {
-      var oModel = this.getView().getModel();
+      var oModel = this.getView().getModel("v4");
       if (!oModel) { return Promise.resolve(); }
       var that = this;
       var oLB = oModel.bindList("/PurchaseRequests", null, null, null, {
@@ -178,9 +225,8 @@ sap.ui.define([
     // eine vertikale Saeule pro Filiale mit Betrag > 0, Hoehe
     // proportional zum Filial-Gesamtbetrag. Der volle Betrag steht
     // als displayValue ueber der Saeule ("CHF 5'588") – anders als
-    // bei der frueheren Donut-Legende wird nichts abgeschnitten.
-    // Ersetzt das InteractiveBarChart nach Status (Benutzerwahl);
-    // bewusst nur EIN Visual Filter: Betrag nach Filiale.
+    // bei einer Donut-Legende wird nichts abgeschnitten.
+    // Bewusst nur EIN Visual Filter: Betrag nach Filiale.
     _renderPlantChart: function (aRows) {
       var oChart = this.byId("plantChart");
       var oEmpty = this.byId("plantEmpty");
@@ -230,310 +276,100 @@ sap.ui.define([
     },
 
     // Saeule angeklickt: der Visual Filter ist ein Einzel-Filial-
-    // Filter. Klick auf eine inaktive Saeule setzt den Filial-Filter
-    // (der Filialname wird – wie bei der Suchhilfe – ins Filiale-Input
-    // geschrieben und von _applyFilters auf das Werk aufgeloest);
+    // Filter. Klick auf eine inaktive Saeule setzt den Filial-Filter;
     // erneuter Klick auf die aktive Saeule hebt den Filter auf.
+    // Wirksam wird er ueber onBeforeRebindTable beim naechsten Rebind.
     onPlantColumnPress: function (oEvent) {
       var oCol = oEvent.getSource();
       var sPlant = oCol.data("plant");
-      var oInput = this.byId("filterPlant");
-      if (this._sPlantFilter === sPlant) {
-        this._sPlantFilter = "";
-        oInput.setValue("");
-      } else {
-        this._sPlantFilter = sPlant;
-        oInput.setValue(oCol.data("storeName") || sPlant);
-      }
-      this._applyFilters();
+      this._sPlantFilter = this._sPlantFilter === sPlant ? "" : sPlant;
+      this._refreshTable();
       this._markActiveColumn();
     },
 
-    // Vorschlags-/Suchhilfe-Daten aus den Antraegen ableiten: distinkte
-    // Lieferanten und Filialen (Werk + Filialname) ins "vh"-Modell; die
-    // Filter-Inputs bieten sie als Vorschlaege und in der Suchhilfe an.
-    // Nur bei Aenderung neu setzen, damit offene Vorschlagslisten und
-    // der getippte Text nicht bei jedem Refresh zurueckgesetzt werden.
-    _fillFilterOptions: function (aData) {
-      var mSup = {}, mPlant = {};
-      aData.forEach(function (r) {
-        if (r.supplierName) { mSup[r.supplierName] = r.supplierId || ""; }
-        if (r.plant) { mPlant[r.plant] = r.storeName || r.plant; }
-      });
-      // Lieferanten inkl. Lieferantennummer (Kreditor-Nr. aus supplierId),
-      // damit Suchhilfe und Vorschlagsliste Nummer + Name zeigen koennen.
-      var aSuppliers = Object.keys(mSup).sort().map(function (k) {
-        return { id: mSup[k], name: k };
-      });
-      var aPlants = Object.keys(mPlant).sort().map(function (k) {
-        return { plant: k, storeName: mPlant[k] };
-      });
-      var oVh = this.getView().getModel("vh");
-      if (JSON.stringify(oVh.getProperty("/suppliers")) !== JSON.stringify(aSuppliers)) {
-        oVh.setProperty("/suppliers", aSuppliers);
-        this._aSuppliers = aSuppliers;
-      }
-      if (JSON.stringify(oVh.getProperty("/plants")) !== JSON.stringify(aPlants)) {
-        oVh.setProperty("/plants", aPlants);
-        this._aPlants = aPlants;
-      }
-    },
-
-    // --- Filter / Sortierung ------------------------------------------------
-
     // "Alle anzeigen" am Visual Filter: Filial-Filter zuruecksetzen
-    // (Input leeren, Markierung loeschen, Tabelle wieder ungefiltert)
     onResetPlantFilter: function () {
       this._sPlantFilter = "";
-      this.byId("filterPlant").setValue("");
-      this._applyFilters();
+      this._refreshTable();
       this._refreshAnalytics();
       this._markActiveColumn();
     },
 
-    onFilterChange: function () { this._applyFilters(); },
-    onSearchLive: function () { this._applyFilters(); },
-    // Lieferant-/Filiale-Input: Auswahl aus Vorschlaegen oder getippter
-    // Text (change / suggestionItemSelected) -> Filter neu anwenden.
-    // Beim Filiale-Input zieht die Saeulen-Markierung mit: zeigt der
-    // Text auf ein anderes Werk als der Chart-Filter, gilt der Text.
-    onFilterInputChange: function (oEvent) {
-      if (oEvent && oEvent.getSource() === this.byId("filterPlant")) {
-        var sKey = this._resolvedPlantKey();
-        if (sKey !== (this._sPlantFilter || "")) {
-          this._sPlantFilter = sKey;
-          this._markActiveColumn();
-        }
-      }
-      this._applyFilters();
-    },
-
-    // Schluessel einer ComboBox: der gewaehlte Item-Schluessel; wurde der
-    // Text von Hand getippt, wird er ueber den Item-Text aufgeloest
-    // (z. B. "Geprüft" -> "Geprueft"). Kein Treffer = kein Filter.
-    _comboKey: function (sId) {
-      var oCb = this.byId(sId);
-      var sKey = oCb.getSelectedKey();
-      if (sKey) { return sKey; }
-      var sVal = (oCb.getValue() || "").trim().toLowerCase();
-      if (!sVal) { return ""; }
-      var aItems = oCb.getItems();
-      for (var i = 0; i < aItems.length; i++) {
-        if ((aItems[i].getText() || "").trim().toLowerCase() === sVal) {
-          return aItems[i].getKey();
-        }
-      }
-      return "";
-    },
-
-    // --- Suchhilfe (Value Help) fuer Lieferant / Filiale --------------------
-    // SelectDialog mit eingebautem Suchfeld ueber den distinkten Werten
-    // aus den Daten ("vh"-Modell). Die Auswahl schreibt den Anzeigetext
-    // ins Input; _applyFilters loest ihn auf den Filter auf.
-    // Die Dialoge werden in onInit angelegt (nicht mehr lazy im Handler)
-    // und bekommen das vh-Modell explizit gesetzt; geoeffnet wird erst,
-    // wenn die Werteliste gefuellt ist (sonst laedt _openValueHelp nach).
-
-    onSupplierValueHelp: function () { this._openValueHelp("supplier"); },
-    onPlantValueHelp: function () { this._openValueHelp("plant"); },
-
-    _createValueHelpDialog: function (sKind) {
-      var bSupplier = sKind === "supplier";
-      var that = this;
-      var oDialog = new SelectDialog({
-        title: bSupplier ? "Lieferant wählen" : "Filiale wählen",
-        noDataText: "Keine Einträge vorhanden",
-        confirm: function (oEvent) {
-          var oItem = oEvent.getParameter("selectedItem");
-          if (oItem) {
-            that.byId(bSupplier ? "filterSupplier" : "filterPlant")
-              .setValue(oItem.getTitle());
-            if (!bSupplier) {
-              // Chart-Markierung an die Suchhilfe-Auswahl angleichen
-              that._sPlantFilter = that._resolvedPlantKey();
-              that._markActiveColumn();
-            }
-            that._applyFilters();
-          }
-        }
-      });
-      oDialog.setModel(this.getView().getModel("vh"), "vh");
-      // ACHTUNG: bindAggregation("items", ...) statt bindItems(...).
-      // Die items-Aggregation von sap.m.SelectDialog ist eine
-      // Forwarding-Aggregation (forwardBinding auf die interne Liste);
-      // fuer solche Aggregationen generiert UI5 KEINE Convenience-
-      // Methode bindItems() – der Aufruf wirft
-      // "oDialog.bindItems is not a function" (Browser-Console des
-      // Benutzers, UI5 1.120). In XML-Fragmenten macht der Parser
-      // intern dasselbe wie bindAggregation, darum funktioniert die
-      // Deklaration dort. Hier in JS ist bindAggregation der korrekte Weg.
-      oDialog.bindAggregation("items", {
-        path: bSupplier ? "vh>/suppliers" : "vh>/plants",
-        template: new StandardListItem({
-          title: bSupplier ? "{vh>name}" : "{vh>storeName}",
-          description: bSupplier ? "Kreditor {vh>id}" : "Filiale {vh>plant}"
-        }),
-        templateShareable: false
-      });
-      return oDialog;
-    },
-
-    _openValueHelp: function (sKind) {
-      var oDialog = this._vhDialogs && this._vhDialogs[sKind];
-      if (!oDialog) {
-        // Dialog fehlt (Anlage in onInit ist fehlgeschlagen): hier
-        // erneut versuchen, aber nie werfen – die View muss leben.
-        try {
-          oDialog = this._createValueHelpDialog(sKind);
-          this._vhDialogs[sKind] = oDialog;
-          this.getView().addDependent(oDialog);
-        } catch (e) {
-          console.error("Suchhilfe-Dialog konnte nicht angelegt werden", e);
-          return;
-        }
-      }
-      var aData = sKind === "supplier" ? this._aSuppliers : this._aPlants;
-      if (aData && aData.length) {
-        oDialog.open();
-      } else {
-        // Werteliste noch leer (Daten noch nicht geladen): erst laden,
-        // dann oeffnen – statt eines leeren Dialogs.
-        this._refreshAnalytics().then(function () { oDialog.open(); });
-      }
-    },
-
-    // Filiale-Input auf das Werk aufloesen: Anzeigetext (Filialname)
-    // oder Werksnummer -> Werksnummer; kein Treffer -> "" (der Aufrufer
-    // faellt dann auf einen Contains-Filter ueber den Filialnamen zurueck).
-    _resolvedPlantKey: function () {
-      var sPlantText = (this.byId("filterPlant").getValue() || "").trim();
-      if (!sPlantText) { return ""; }
-      var sPlantKey = "";
-      this._aPlants.forEach(function (oP) {
-        if (oP.plant === sPlantText ||
-            oP.storeName.toLowerCase() === sPlantText.toLowerCase()) {
-          sPlantKey = oP.plant;
-        }
-      });
-      return sPlantKey;
-    },
-
-    _applyFilters: function () {
-      var aFilters = [];
-      var sStatus = this._comboKey("filterStatus");
-      if (sStatus) {
-        aFilters.push(new Filter("status", FilterOperator.EQ, sStatus));
-      }
-      // Lieferant-Input: exakter Treffer auf einen bekannten Lieferanten
-      // -> EQ wie bisher; Freitext -> Contains auf dem Lieferantennamen;
-      // leeres Input -> kein Filter.
-      var sSup = (this.byId("filterSupplier").getValue() || "").trim();
-      if (sSup) {
-        var sSupExact = null;
-        this._aSuppliers.forEach(function (oSup) {
-          if (oSup.name.toLowerCase() === sSup.toLowerCase()) { sSupExact = oSup.name; }
-        });
-        aFilters.push(sSupExact
-          ? new Filter("supplierName", FilterOperator.EQ, sSupExact)
-          : new Filter("supplierName", FilterOperator.Contains, sSup));
-      }
-      // Filiale-Input: Anzeigetext ist der Filialname; Aufloesung auf das
-      // Werk (EQ) ueber Filialname oder direkt ueber die Werksnummer;
-      // Freitext -> Contains auf dem Filialnamen.
-      var sPlantText = (this.byId("filterPlant").getValue() || "").trim();
-      if (sPlantText) {
-        var sPlantKey = this._resolvedPlantKey();
-        aFilters.push(sPlantKey
-          ? new Filter("plant", FilterOperator.EQ, sPlantKey)
-          : new Filter("storeName", FilterOperator.Contains, sPlantText));
-      }
-      var sSrc = this._comboKey("filterSource");
-      if (sSrc === "PDF") {
-        // Echte Uploads: PDF-Kanal ohne die integrierten Beispiele
-        aFilters.push(new Filter({ filters: [
-          new Filter("sourceType", FilterOperator.EQ, "PDF"),
-          new Filter("sourceFileName", FilterOperator.NotStartsWith, "beispiel")
-        ], and: true }));
-      } else if (sSrc === "Beispiel") {
-        aFilters.push(new Filter({ filters: [
-          new Filter("sourceType", FilterOperator.EQ, "PDF"),
-          new Filter("sourceFileName", FilterOperator.StartsWith, "beispiel")
-        ], and: true }));
-      } else if (sSrc) {
-        aFilters.push(new Filter("sourceType", FilterOperator.EQ, sSrc));
-      }
-      var sQ = (this.byId("searchField").getValue() || "").trim();
-      if (sQ) {
-        aFilters.push(new Filter({ filters: [
-          new Filter("quoteNumber", FilterOperator.Contains, sQ),
-          new Filter("supplierName", FilterOperator.Contains, sQ)
-        ], and: false }));
-      }
-      this.byId("requestsTable").getBinding("items").filter(aFilters);
-    },
-
-    onSortChange: function () { this._applySort(); },
-
-    _applySort: function () {
-      var oSel = this.byId("sortSelect");
-      var sKey = oSel ? oSel.getSelectedKey() : "created";
-      var oSorter = sKey === "total" ? new Sorter("totalAmount", true)
-        : sKey === "status" ? new Sorter("status", false)
-        : new Sorter("createdAt", true);
-      var oBinding = this.byId("requestsTable").getBinding("items");
-      if (oBinding) { oBinding.sort(oSorter); }
-    },
-
     // --- Navigation in die Detailansicht ------------------------------------
 
-    // Zeile anklicken (ausserhalb der Checkbox) -> Detailansicht oeffnen.
-    // In der Tabelle ist dafuer das itemPress-Event verdrahtet.
-    onItemPress: function (oEvent) {
-      this._navToDetail(oEvent.getParameter("listItem").getBindingContext());
+    // Navigations-Row-Action (Pfeil am Zeilenende) der Grid Table:
+    // fuehrt in die bestehende Detailansicht (OData V4, Route mit
+    // ID + IsActiveEntity wie bisher). Ein einfacher Klick in eine
+    // Zelle navigiert bewusst NICHT – er soll bearbeiten.
+    onNavPress: function (oEvent) {
+      var oCtx = null;
+      var oRow = oEvent.getParameter("row");
+      if (oRow && oRow.getBindingContext) {
+        oCtx = oRow.getBindingContext();
+      }
+      if (!oCtx) {
+        var iIndex = oEvent.getParameter("rowIndex");
+        if (iIndex !== undefined && iIndex !== null) {
+          oCtx = this.byId("innerTable").getContextByIndex(iIndex);
+        }
+      }
+      if (oCtx) { this._navToDetail(oCtx.getObject()); }
     },
 
-    _navToDetail: function (oContext) {
-      if (!oContext) { return; }
+    _navToDetail: function (oReq) {
+      if (!oReq || !oReq.ID) { return; }
       // Draft-faehige Entitaet: der Schluessel besteht aus ID + IsActiveEntity,
       // beide Werte muessen in die Route, damit die Detailansicht exakt die
       // angeklickte (aktive oder Draft-)Instanz binden kann.
       this.getOwnerComponent().getRouter().navTo("detail", {
-        ID: oContext.getProperty("ID"),
-        IsActiveEntity: String(oContext.getProperty("IsActiveEntity") === true)
+        ID: oReq.ID,
+        IsActiveEntity: String(oReq.IsActiveEntity === true)
       });
     },
 
     // --- Auswahl + Workflow-Aktionen auf der Auswahl -------------------------
 
-    // Auswahl in der Tabelle -> Aktions-Buttons aktivieren
-    onSelectionChange: function () {
-      var oTable = this.byId("requestsTable");
-      this.getView().getModel("view").setProperty(
-        "/hasSelection", oTable.getSelectedItems().length > 0);
+    // Auswahl in der Grid Table -> Datenobjekte merken (fuer die
+    // Workflow-Aktionen) und Aktions-Buttons aktivieren
+    onRowSelectionChange: function () {
+      var oTable = this.byId("innerTable");
+      var aRows = [];
+      oTable.getSelectedIndices().forEach(function (iIndex) {
+        var oCtx = oTable.getContextByIndex(iIndex);
+        if (oCtx) { aRows.push(oCtx.getObject() || {}); }
+      });
+      this._aSelectedRows = aRows;
+      this.getView().getModel("view").setProperty("/hasSelection", aRows.length > 0);
+    },
+
+    _clearSelection: function () {
+      this.byId("innerTable").clearSelection();
+      this._aSelectedRows = [];
+      this.getView().getModel("view").setProperty("/hasSelection", false);
     },
 
     // Generischer Ablauf fuer die Workflow-Aktionen auf der Auswahl:
     // pro Antrag Status-Vorpruefung (Ueberspringen mit Grund), sonst die
-    // CAP-Action mit der aktuellen Demo-Benutzer-ID aufrufen. Der Server
-    // erzwingt Rollen + Vier-Augen-Regeln; Ablehnungen werden mit der
-    // Server-Meldung im Ergebnis-Dialog ausgewiesen.
+    // CAP-Action ueber das V4-Modell mit der aktuellen Demo-Benutzer-ID
+    // aufrufen (ungebundene Action, requestID als Parameter – wie der
+    // E-Mail-Import in der Inbox). Der Server erzwingt Rollen +
+    // Vier-Augen-Regeln; Ablehnungen werden mit der Server-Meldung im
+    // Ergebnis-Dialog ausgewiesen.
     _runBulkAction: function (oCfg) {
-      var oTable = this.byId("requestsTable");
-      var aContexts = oTable.getSelectedContexts();
-      if (!aContexts.length) { return; }
-      var oModel = this.getView().getModel();
+      var aRows = (this._aSelectedRows || []).slice();
+      if (!aRows.length) { return; }
+      var oModel = this.getView().getModel("v4");
       var sUserId = this._userId();
       var aLines = [];
       var pChain = Promise.resolve();
-      aContexts.forEach(function (oCtx) {
-        var oReq = oCtx.getObject() || {};
+      aRows.forEach(function (oReq) {
         var sLabel = (oReq.supplierName || "Antrag") + " (" + (oReq.quoteNumber || oReq.ID) + ")";
         if (oCfg.expectStatus && oReq.status !== oCfg.expectStatus) {
           aLines.push("• " + sLabel + ": übersprungen – " + oCfg.skipReason + " (Status: " + oReq.status + ")");
           return;
         }
         pChain = pChain.then(function () {
-          var oAction = oModel.bindContext(oCfg.action + "(...)", oCtx);
+          var oAction = oModel.bindContext(oCfg.action + "(...)");
           oAction.setParameter("requestID", oReq.ID);
           oAction.setParameter("userId", sUserId);
           return oAction.execute().then(function () {
@@ -546,9 +382,9 @@ sap.ui.define([
       var that = this;
       pChain.then(function () {
         MessageBox.information(aLines.join("\n"), { title: oCfg.title + " – Ergebnis" });
-        oTable.removeSelections(true);
-        that.getView().getModel("view").setProperty("/hasSelection", false);
-        oTable.getBinding("items").refresh();
+        that._clearSelection();
+        that._refreshTable();
+        that._refreshAnalytics();
       });
     },
 
@@ -582,22 +418,20 @@ sap.ui.define([
     // Status werden uebersprungen. Am Ende erscheint eine Ergebnisliste
     // pro Antrag: Bestellnummer oder Blockier-Grund.
     onCreatePoForSelected: function () {
-      var oTable = this.byId("requestsTable");
-      var aContexts = oTable.getSelectedContexts();
-      if (!aContexts.length) { return; }
-      var oModel = this.getView().getModel();
+      var aRows = (this._aSelectedRows || []).slice();
+      if (!aRows.length) { return; }
+      var oModel = this.getView().getModel("v4");
       var sUserId = this._userId();
       var aLines = [];
       var pChain = Promise.resolve();
-      aContexts.forEach(function (oCtx) {
-        var oReq = oCtx.getObject() || {};
+      aRows.forEach(function (oReq) {
         var sLabel = (oReq.supplierName || "Antrag") + " (" + (oReq.quoteNumber || oReq.ID) + ")";
         if (oReq.status !== "Freigegeben") {
           aLines.push("• " + sLabel + ": übersprungen – nicht freigegeben (Status: " + oReq.status + ")");
           return;
         }
         pChain = pChain.then(function () {
-          var oAction = oModel.bindContext("/createPurchaseOrder(...)", oCtx);
+          var oAction = oModel.bindContext("/createPurchaseOrder(...)");
           oAction.setParameter("requestID", oReq.ID);
           oAction.setParameter("userId", sUserId);
           return oAction.execute().then(function () {
@@ -618,9 +452,9 @@ sap.ui.define([
       var that = this;
       pChain.then(function () {
         MessageBox.information(aLines.join("\n"), { title: "Bestellung anlegen – Ergebnis" });
-        oTable.removeSelections(true);
-        that.getView().getModel("view").setProperty("/hasSelection", false);
-        oTable.getBinding("items").refresh();
+        that._clearSelection();
+        that._refreshTable();
+        that._refreshAnalytics();
       });
     },
 
@@ -738,7 +572,7 @@ sap.ui.define([
     },
 
     _createAndExtract: function (oInfo) {
-      var oModel = this.getView().getModel();
+      var oModel = this.getView().getModel("v4");
       var oList = oModel.bindList("/PurchaseRequests");
       var oCtx = oList.create({
         sourceFileName: oInfo.fileName,
@@ -768,9 +602,9 @@ sap.ui.define([
           : (oInfo.sourceType === "Photo"
             ? oInfo.pageCount + " Foto(s) übernommen – zu PDF gemerged, Extraktion (Mock) abgeschlossen"
             : "PDF übernommen – Extraktion (Mock) abgeschlossen"));
-        oList.refresh();
-        // Tabelle + Analytics ziehen ueber updateFinished nach
-        that.byId("requestsTable").getBinding("items").refresh();
+        // SmartTable + Chart auf den neuen Datenstand ziehen
+        that._refreshTable();
+        that._refreshAnalytics();
       }).catch(function (e) {
         MessageToast.show("Fehler: " + fnErrorText(e));
       });
