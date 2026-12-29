@@ -100,6 +100,44 @@ module.exports = cds.service.impl(async function () {
     return { request: null, header: PurchaseRequests, items: PurchaseRequestItems, draftUUID: null };
   };
 
+  // --- FE-Object-Page: leere Bestell-Tabellen statt 404 ---------------------
+  // Die FE-Object-Page bindet die Tabellen der Bestell-Facets ueber die
+  // Pfade PurchaseRequests(...)/purchaseOrder/items und .../returnLines –
+  // auch dann, wenn der Bestell-Abschnitt per @UI.Hidden (poFacetHidden)
+  // ausgeblendet ist: @UI.Hidden steuert in UI5 1.120 nur die Sichtbarkeit,
+  // die Tabellen-Bindings laden trotzdem (per Browser-Trace verifiziert;
+  // @UI.Hidden auf dem CollectionFacet wie auch auf den einzelnen
+  // ReferenceFacets verhindert die Requests nicht).
+  // Existiert zum Antrag keine Bestellung, antwortet der generische
+  // Handler auf diese Collection-Reads ueber die leere 1:1-Navigation mit
+  // 404 (der Read auf .../purchaseOrder selbst liefert 204, $expand
+  // liefert 200 mit null) – und das V4-Modell zeigt dafuer den
+  // Fehlerdialog "Not Found".
+  // (Im Draft-Kontext lautet req.path entsprechend
+  // "...PurchaseRequests.drafts/purchaseOrder/..." – die Regex deckt
+  // beide Varianten ab.)
+  // Darum wird hier VOR dem generischen Handler geprueft: Laeuft der Read
+  // ueber die Bestell-Navigation UND hat der adressierte Antrag
+  // nachweislich keine Bestellung (aktive Instanz ohne poNumber, oder ein
+  // noch nie aktivierter Draft – der kann keine persistierte Bestellung
+  // haben), ist die korrekte Collection-Antwort die leere Menge.
+  // Alle anderen Reads (Bestellung vorhanden, Direktzugriff auf die
+  // Entitaetsmenge, unbekannte ID auf der aktiven Entitaet) laufen
+  // unveraendert in den generischen Handler – inkl. seines 404 fuer
+  // wirklich nicht existierende Saetze. (Ein reaktives Abfangen des 404
+  // per try/catch um next() funktioniert nicht: Nach dem Reject des
+  // generischen Handlers liefert die Lookup-Query im selben Request-
+  // Kontext kein Ergebnis mehr – darum die Vorab-Pruefung.)
+  this.on('READ', ['PurchaseOrderItems', 'PurchaseOrderReturnLines'], async (req, next) => {
+    const viaPoNavigation = /^ScanToPoService\.PurchaseRequests(\.drafts)?\/purchaseOrder\/(items|returnLines)$/.test(req.path || '');
+    const key = req.params && req.params[0];
+    if (viaPoNavigation && key && key.ID) {
+      const active = await SELECT.one.from(PurchaseRequests, key.ID);
+      if (active ? !active.poNumber : key.IsActiveEntity === false) return [];
+    }
+    return next();
+  });
+
   // --- Default-Werte fuer neu angelegte Antraege (v. a. FE "New Object") -----
   // Die Fiori-Elements-Anlage startet mit fast leeren Feldern; ohne Defaults
   // landet der Antrag ohne Nummer/Datum/Quelle in der Liste. Darum fuellt der

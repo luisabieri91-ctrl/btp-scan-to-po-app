@@ -1314,3 +1314,77 @@ zurückholen; Manifest/Index/Annotationen entsprechend zurücksetzen).
   http://localhost:4004/review/webapp/index.html
 - Auf dem Mac nach `git pull` den Server neu starten und die Seite
   hart neu laden (Cmd+Shift+R).
+
+## 14. Fix-Runde 10 (2026-12-29): „Not Found"-Dialog auf der FE-Object-Page ohne Bestellung
+
+**Symptom:** Die Fiori-Elements-Object-Page eines Antrags ohne
+Bestellung (z. B. Seed-Antrag ANG-2026-1310, ID
+`b0000000-0000-4000-8000-000000000002`, Status Entwurf) öffnete den
+Error-Dialog „Not Found" (auf dem Mac gemeldet; ein zweites Beispiel
+mit ID `...0009` zeigte die FE-Fehlerseite „Sorry, we can't find this
+page"). Abschnitt 11 war davon ausgegangen, Fiori Elements sei nicht
+betroffen – das stimmt nur für den per `$expand` geladenen
+Bestell-Kopf, nicht für die beiden Tabellen-Facets.
+
+**Root Cause (per Browser-Trace + curl verifiziert):** Die
+Tabellen-Facets `purchaseOrder/items/@UI.LineItem#PoItems` und
+`purchaseOrder/returnLines/@UI.LineItem#PoReturn` erzeugen eigene
+List-Bindings, die ihre Kontexte auch dann laden, wenn das
+CollectionFacet per `@UI.Hidden` (`poFacetHidden`) ausgeblendet ist –
+`@UI.Hidden` steuert in UI5 1.120 nur die Sichtbarkeit, nicht das
+Laden. Browser-Console: „Failed to get contexts for
+…/purchaseOrder/returnLines with start index 0 and length 10 – Error:
+Communication error: 404 Not Found" und entsprechend für
+`…/purchaseOrder/items`. Serverseitig: `GET …/purchaseOrder` → 204,
+`$expand=purchaseOrder` → 200 (null), aber `GET …/purchaseOrder/items`
+und `…/purchaseOrder/returnLines` → **404**, solange keine Bestellung
+existiert. Getestete Sackgasse: `@UI.Hidden` statt auf dem
+CollectionFacet auf jede einzelne ReferenceFacet zu legen, verhindert
+die Requests ebenfalls nicht.
+
+**Fix** (`srv/service.js`, neuer READ-Handler für
+`PurchaseOrderItems` und `PurchaseOrderReturnLines`): Vorab-Prüfung
+statt Fehler-Abfangen. Läuft der Read über die Navigation
+`PurchaseRequests(.drafts)?/purchaseOrder/(items|returnLines)` und hat
+der adressierte Antrag nachweislich keine Bestellung (aktive Instanz
+ohne `poNumber`, oder ein noch nie aktivierter Draft – der kann keine
+persistierte Bestellung haben), antwortet der Handler mit der leeren
+Menge. Alle anderen Fälle (Bestellung vorhanden, Direkt-Reads auf die
+Entitätsmengen, unbekannte aktive ID) laufen unverändert in den
+generischen Handler – inkl. seines 404 für wirklich nicht
+existierende Sätze. Bewusst kein try/catch um `next()`: Nach dem
+Reject des generischen Handlers liefert die Lookup-Query im selben
+Request-Kontext kein Ergebnis mehr (empirisch verifiziert) – darum
+die Prüfung vor dem Delegieren. Der Draft-Pfad
+(`PurchaseRequests.drafts/purchaseOrder/...`) ist mit abgedeckt, weil
+die FE-„New Object"-Anlage die Object Page auf dem Draft öffnet. An
+der FE-App selbst (Annotations/Manifest) ändert sich nichts.
+
+**Verifikation** (Headless-Chrome/CDP, UI5 1.120.54 über lokalen
+CDN-Mirror, Testkopie mit frisch deployter Seed-DB):
+- Antrag …0002 (Entwurf, ohne PO): Object Page rendert vollständig
+  (Antragsdaten + Positionen), **kein Dialog**, keine
+  contexts-Fehler; Bestell-Abschnitt bleibt korrekt ausgeblendet.
+- Antrag …0001 (Entwurf, ohne PO): ebenso ohne Dialog.
+- Antrag …0007 (mit PO 4500000101): Bestell-Abschnitt mit Kopfdaten,
+  Positionen und RETURN-Tabelle wie bisher.
+- Antrag …0009 (im Seed mit PO 4500000103): ebenso fehlerfrei. (Auf
+  dem Mac ist …0009 ein Satz ohne PO – dort greift derselbe
+  Leere-Menge-Pfad wie bei …0001/…0002.)
+- Liste: 9 Anträge, kein Dialog.
+- HTTP-Gegenproben: unbekannte aktive ID über die Navigation →
+  weiterhin 404; Direkt-Read `PurchaseOrderItems` → 200; neuer Draft
+  über die Navigation → 200 mit leerer Menge.
+- Seed-Basis unverändert: 9 Anträge / CHF 10'527 (alle Schreibtests
+  nur auf der Testkopie).
+- Verbleibende 404er sind vorbekannt und unkritisch: die
+  LREP-Flex-Endpunkte (`/sap/bc/lrep/...`), FE läuft ohne Flex-Daten
+  weiter.
+
+**Abgrenzung zu Abschnitt 11:** Dort war es die Freestyle-Detailseite;
+ihre Bindings wurden clientseitig suspendiert, bis eine Bestellung
+existiert. Hier lädt FE die Tabellen trotz verstecktem Facet
+selbständig; der Fix liegt darum serverseitig an der Navigation.
+
+Commit: auf `main` über `b4280631` (privates Repo), Blob-SHAs gegen
+die lokalen Dateien verifiziert.
