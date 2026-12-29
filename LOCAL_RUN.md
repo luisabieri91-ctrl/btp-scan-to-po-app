@@ -2025,3 +2025,77 @@ Server-Neustart nötig.
 die vier Dateien dieser Runde (README.md, LOCAL_RUN.md,
 docs/architecture.svg, docs/three-frontends.md) zurücknehmen
 genügt.
+
+## 24. Freestyle-Liste: neun Spalten nur lesend (2026-12-29)
+
+**Anlass:** Die Anwenderin hat in der Freestyle-Liste (SmartTable)
+festgestellt, dass praktisch jede Spalte ein Eingabefeld zeigt –
+u. a. die Lieferantennr. mit Cursor im Feld (Screenshot 17:32 Uhr).
+Vorgabe: Felder, die systemgeneriert, Stammdaten, berechnet,
+prozessgesteuert oder ein Herkunftsvermerk sind, werden nur noch
+als Text angezeigt; gepflegt werden sie nicht per Zellen-Edit.
+
+**Ausgangslage (per Headless-Render verifiziert):** Alle 11
+LineItem-Spalten renderten ein editierbares Eingabe-Template
+(10× `sap.m.Input`, Angebotsdatum als `sap.m.DatePicker`) – auch
+die berechnete Status-Anzeige (`statusText`) und die
+Antragsnummer.
+
+**Geänderte Datei** (nur Freestyle-App):
+- `app/review/webapp/controller/List.controller.js` –
+  neue Spaltenlogik `_readOnlyProps` / `_makeReadOnlyTemplate` /
+  `_applyReadOnlyColumns`, verdrahtet in `onBeforeRebindTable`
+  und `onAfterRendering` (neben `_applyColumnWidths`, damit sie
+  auch nach einem Neuaufbau der Spalten greift). Für die neun
+  Nur-Lesen-Spalten wird das Eingabe-Template der SmartTable durch
+  ein `sap.m.Text` ersetzt, das die Wert-Bindung des bisherigen
+  Templates 1:1 übernimmt (Pfad/Parts inkl. OData-Typ). Beim Betrag
+  kommt die Description-Bindung (Währungskürzel) als zweiter Part
+  dazu; der Formatter fügt den bereits typ-formatierten Betrag und
+  das Kürzel zusammen („1,312.00 CHF" wie bisher). Kein Eingriff
+  in Service, Datenmodell oder Annotationen.
+
+**Nur-Lesen-Spalten** (Begründung):
+- `quoteNumber` Antragsnummer, `poNumber` PO-Nummer – systemgeneriert
+- `supplierId` Lieferantennr., `supplierName` Lieferant,
+  `plant` Filialnr., `storeName` Filiale – Stammdaten
+- `totalAmount` Betrag – berechnet (Summe der Positionen)
+- `statusText` Status – prozessgesteuert (nur über „Als geprüft
+  markieren" / „Freigeben" / „Bestellung anlegen")
+- `sourceType` Quelle – Herkunftsvermerk des Eingangskanals
+
+**Unverändert editierbar:** `paymentTerms` (Zahlungsbedingung,
+Input) und `quoteDate` (Angebotsdatum, DatePicker) inkl.
+„Änderungen speichern/verwerfen". Die Positions-Editierung
+(Menge/Einzelpreis) auf der Detailseite ist nicht angefasst.
+
+**Verifikation** (Headless-Chrome/CDP, echter Render, DB-Kopie;
+59 Einzelprüfungen, alle bestanden, keine ModuleErrors):
+- Alle 9 Nur-Lesen-Spalten: Template `sap.m.Text`, in den ersten
+  drei Zeilen kein einziges `input`/`textarea`/`select` in den
+  Zellen; Werte unverändert sichtbar (u. a. Betrag „1,312.00 CHF").
+- **Lieferantennr. gesondert geprüft** (das Gegenbeispiel der
+  Anwenderin): reiner Text („100001", „100004", „100002"), Klick in
+  die Zelle + Tippen verändert nichts, kein Eingabefeld erhält den
+  Fokus. Gleiches für die Antragsnummer.
+- Workflow intakt: Benutzer auf USER02 (Prüfer) gewechselt, Antrag
+  ANG-2026-1322 ausgewählt, „Als geprüft markieren" ausgeführt →
+  Status serverseitig `Geprueft`. (Bei ANG-2026-1301 lehnt der
+  Server die Aktion fachlich ab – unbestätigte Position mit
+  Confidence 0.71; vorbestehende Regel, kein Fehler dieser Runde.)
+- Zellen-Edit intakt: Zahlungsbedingung der ersten Zeile geändert,
+  „Änderungen speichern" → Wert per API als gespeichert verifiziert.
+- Visual Filter intakt: Klick auf die Säule 2000 Winterthur
+  filtert auf 1 Antrag, „Alle anzeigen" stellt die 17 Anträge
+  wieder her. Alle Toolbar-Aktionen vorhanden.
+- Screenshots: `~/workspace/goals/sap/hidden_files/list-readonly/`
+  (01 Liste nach der Änderung, 02 nach Workflow + Edit-Test;
+  00 = Baseline mit Eingabefeldern).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
+`cds deploy` (keine Modell-/Service-Änderung).
+
+**Rollback-Punkt:** Commit `f23aed12` (Stand nach Abschnitt 23) —
+`app/review/webapp/controller/List.controller.js` von dort
+zurückholen genügt.

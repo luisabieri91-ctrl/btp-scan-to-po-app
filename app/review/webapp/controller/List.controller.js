@@ -2,11 +2,12 @@ sap.ui.define([
   "sap/ui/core/mvc/Controller",
   "sap/m/MessageToast",
   "sap/m/MessageBox",
+  "sap/m/Text",
   "sap/ui/model/json/JSONModel",
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
   "sap/suite/ui/microchart/ColumnMicroChartData"
-], function (Controller, MessageToast, MessageBox, JSONModel, Filter, FilterOperator, ColumnMicroChartData) {
+], function (Controller, MessageToast, MessageBox, Text, JSONModel, Filter, FilterOperator, ColumnMicroChartData) {
   "use strict";
   // Listenansicht nach der SmartTable-Migration (LOCAL_RUN Abschnitt 13).
   //
@@ -108,6 +109,7 @@ sap.ui.define([
         mParams.filters.push(new Filter("plant", FilterOperator.EQ, this._sPlantFilter));
       }
       this._applyColumnWidths();
+      this._applyReadOnlyColumns();
       this._refreshPlantChart();
     },
 
@@ -153,6 +155,87 @@ sap.ui.define([
         if (sWidth && oCol.getWidth() !== sWidth) {
           oCol.setWidth(sWidth);
         }
+      });
+    },
+
+    // Nur-Lesen-Spalten der Liste (LOCAL_RUN Abschnitt 24): Diese
+    // Felder werden NICHT per Zellen-Editierung gepflegt, sondern sind
+    // systemgeneriert (Antragsnummer, PO-Nummer), Stammdaten
+    // (Lieferant/Filiale: Nummer + Name), ein berechneter Wert
+    // (Betrag = Summe der Positionen), prozessgesteuert (Status –
+    // Aenderung nur ueber die Workflow-Buttons Als geprueft markieren /
+    // Freigeben / Bestellung anlegen) oder ein Herkunftsvermerk
+    // (Quelle). Die SmartTable wuerde fuer sie sonst wie fuer alle
+    // LineItem-Felder Eingabefelder rendern; hier wird ihr Spalten-
+    // Template durch ein reines Anzeige-Template (sap.m.Text mit
+    // derselben Bindung) ersetzt. Editierbar bleiben nur die
+    // Zahlungsbedingung und das Angebotsdatum.
+    _readOnlyProps: {
+      quoteNumber: true,   // Antragsnummer (systemgeneriert)
+      supplierId: true,    // Lieferantennr. (Stammdaten)
+      supplierName: true,  // Lieferant (Stammdaten)
+      plant: true,         // Filialnr. (Stammdaten)
+      storeName: true,     // Filiale (Stammdaten)
+      totalAmount: true,   // Betrag (Summe der Positionen)
+      statusText: true,    // Status (nur ueber Workflow-Buttons)
+      sourceType: true,    // Quelle (Herkunftsvermerk des Eingangs)
+      poNumber: true       // PO-Nummer (vom Bestell-Service vergeben)
+    },
+
+    // Anzeige-Template aus dem bisherigen Eingabe-Template ableiten:
+    // Die Wert-Bindung (Pfad/Parts inkl. OData-Typ und Formatierung)
+    // wird 1:1 uebernommen, damit die Anzeige exakt dem bisherigen
+    // Feldinhalt entspricht. Hat das Eingabefeld eine Description-
+    // Bindung (Betrag: Waehrungskuerzel "CHF"), wird sie als zweiter
+    // Bindungs-Part angehaengt und per Formatter hinter den formatierten
+    // Wert gesetzt ("1,312.00 CHF" wie in der Eingabe-Anzeige).
+    _makeReadOnlyTemplate: function (oTpl) {
+      var oValue = oTpl.getBindingInfo("value");
+      if (!oValue) { return null; }
+      var oDesc = oTpl.getBindingInfo("description");
+      if (oDesc) {
+        var fnPart = function (oBI) {
+          return (oBI.parts && oBI.parts.length)
+            ? oBI.parts[0]
+            : { path: oBI.path, type: oBI.type, formatOptions: oBI.formatOptions };
+        };
+        var oAmtPart = fnPart(oValue);
+        var oUnitPart = fnPart(oDesc);
+        return new Text({
+          wrapping: false,
+          text: {
+            parts: [oAmtPart, oUnitPart],
+            formatter: function (vAmount, sUnit) {
+              // Die Part-Werte liefert das Composite-Binding bereits
+              // durch ihre OData-Typen formatiert (z. B. "1,312.00") –
+              // hier nur noch mit dem Kuerzel zusammenfuegen.
+              var sAmt = vAmount == null ? "" : String(vAmount);
+              return sUnit ? sAmt + " " + sUnit : sAmt;
+            }
+          }
+        });
+      }
+      var oBI = {};
+      Object.keys(oValue).forEach(function (sKey) { oBI[sKey] = oValue[sKey]; });
+      return new Text({ wrapping: false, text: oBI });
+    },
+
+    // In allen Nur-Lesen-Spalten das Eingabe-Template durch das
+    // Anzeige-Template ersetzen. Laeuft bei jedem Rebind/Rendering
+    // erneut mit (die SmartTable kann Spalten neu aufbauen); bereits
+    // ersetzte Spalten (Template ist schon ein Text) bleiben unveraendert.
+    _applyReadOnlyColumns: function () {
+      var oTable = this.byId("innerTable");
+      if (!oTable) { return; }
+      var mReadOnly = this._readOnlyProps;
+      var that = this;
+      oTable.getColumns().forEach(function (oCol) {
+        var sProp = oCol.getSortProperty() || oCol.getFilterProperty() || "";
+        if (!mReadOnly[sProp]) { return; }
+        var oTpl = oCol.getTemplate();
+        if (!oTpl || oTpl.isA("sap.m.Text")) { return; }
+        var oText = that._makeReadOnlyTemplate(oTpl);
+        if (oText) { oCol.setTemplate(oText); }
       });
     },
 
@@ -511,6 +594,7 @@ sap.ui.define([
       // Spaltenbreiten auch nach dem Rendering sicher anwenden
       // (falls die Spalten beim ersten Rebind noch nicht standen)
       this._applyColumnWidths();
+      this._applyReadOnlyColumns();
       [["scan2poPhotoInput", "Photo"], ["scan2poPdfInput", "PDF"]].forEach(function (pair) {
         var el = document.getElementById(pair[0]);
         if (el && !el._scan2poBound) {
