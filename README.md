@@ -7,9 +7,10 @@ chain — and only then turned into an SAP purchase order.
 ![Status](https://img.shields.io/badge/status-local%20prototype%20%C2%B7%20deployment--packaged-yellow)
 ![Built with](https://img.shields.io/badge/built%20with-SAP%20CAP%20(Node.js)-blue)
 
-> [Screenshot: Freestyle UI5 review app — analytical list page with visual filter by store]
+> [Screenshot: Freestyle UI5 review app — SmartTable list with visual filter by store]
 > [Screenshot: Object page with extracted line items, confidence flags and workflow actions]
 > [Screenshot: Fiori Elements app — list report and object page on the same backend]
+> [Screenshot: Analytical List Page — amount-by-store chart and totals for management]
 
 ---
 
@@ -100,21 +101,93 @@ is idempotent: a second call returns the same PO number.
 | D | New-store opening project, CHF 24'500 | Blocked: approval limit + store budget |
 | E | Local bakery, CHF 381, food items | PO created, warnings for delivery days and VAT rate |
 
-The local database is seeded with **9 further requests in every status**
-(4 stores, 21 materials, 8 suppliers — all fictional sample data).
+The local database is seeded with **17 further requests across all
+statuses** (11 stores, 21 materials, 8 suppliers — all fictional sample
+data), totalling CHF 19'075.
 
-## Architecture
+## Architektur: Ein Fundament, drei Fronten
 
-**One CAP backend, two frontends.** Both UIs run on the same OData V4 service
-and the same server-side rules — the project deliberately demonstrates that the
-process logic holds regardless of the UI technology.
+![Architektur: Ein Fundament, drei Fronten](docs/architecture.svg)
+
+**Das Fundament ist für alle drei gleich:** ein CAP-Backend
+(`ScanToPoService`, OData V4 plus V2-Adapter), ein Datenmodell, eine
+Statuskette (`Entwurf → Geprüft → Freigegeben → Bestellung angelegt`)
+und ein Regelwerk, das der **Server** durchsetzt — Funktionstrennung
+(Vier-Augen-Prinzip), der 15-teilige Ausnahme-Katalog und der
+Datei-Guard. Keine Oberfläche kann diese Regeln umgehen, weil sie
+nicht in den Oberflächen leben.
+
+Darauf sitzen **drei Fronten**, weil im Einkauf drei Rollen mit
+denselben Anträgen arbeiten, aber unterschiedliche Arbeit haben:
+
+**Front 1 — Fiori Elements: Verwaltung / Sachbearbeitung.**
+List Report + Object Page, vollständig aus CDS-Annotationen generiert
+(kein eigener View-/Controller-Code). Der Standard-Arbeitsplatz für
+Prüfen, Freigeben und Bestellung anlegen: viele Vorgänge, immer
+derselbe Ablauf, jede Entscheidung nachvollziehbar. Vier
+Selektionsfelder mit Suchhilfen (Lieferant, Status, Filiale, Quelle)
+und eine Custom Action „E-Mail senden" in der Liste.
+
+**Front 2 — Freestyle UI5: Operative Front.**
+Handgebaut, weil die Erfassung in kein Standard-Layout passt:
+PDF-Upload, Foto (mehrere Fotos werden zu einer PDF gemerged),
+simuliertes E-Mail-Postfach und Beispiele als Eingänge; SmartTable-
+Liste mit Visual Filter (Betrag pro Filiale); Positionen im Detail
+inline korrigieren; E-Mail-Rückfrage an Lieferanten mit serverseitig
+erzeugtem PDF-Dossier und Excel-Anhang. Dieselben Aktionen und
+Regeln wie in Front 1 — eine zusätzliche Tür in denselben Prozess,
+keine zweite Logik.
+
+**Front 3 — Analytical List Page: Management / Controlling.**
+Fiori-Elements-App nur zum Lesen: Säulenchart „Betrag pro Filiale"
+über der Antragstabelle, Visual Filter „Betrag pro Status"; ein
+Klick auf eine Säule filtert die Tabelle. Keine Bearbeitung, keine
+Aktionen — Überblick und Auffälligkeiten statt Vorgänge.
+
+| | Front 1 · Fiori Elements | Front 2 · Freestyle UI5 | Front 3 · ALP |
+|---|---|---|---|
+| **Rolle** | Verwaltung / Sachbearbeitung | Operative Front | Management / Controlling |
+| **Floorplan** | List Report + Object Page | SmartTable-Liste + Object-Page-Detail | Chart + Tabelle |
+| **Stärken** | Standard, generiert, wartungsarm | Nicht-Standard-Interaktion (Foto, Chart in der Liste, Anhänge) | Aggregation und Überblick ohne Ablenkung |
+| **Grenzen** | Kein Erfassungs-Einstieg | Handgebaut = eigener Pflegeaufwand | Keine Bearbeitung, keine Detail-Navigation |
+| **Endpunkt** | OData V4 | OData V2 (Liste) + V4 (Detail/Aktionen) | OData V4 (`$apply`) |
+
+### Die drei Abläufe auf einen Blick
+
+```mermaid
+flowchart TB
+    subgraph FE["Front 1 · Fiori Elements — Verwaltung / Sachbearbeitung"]
+        F1["Antrag in der Liste öffnen"] --> F2["Positionen prüfen, tiefe Konfidenzen bestätigen"]
+        F2 --> F3["Als geprüft markieren"] --> F4["Freigeben"] --> F5["Bestellung anlegen (BAPI-Simulation)"]
+    end
+    subgraph FS["Front 2 · Freestyle UI5 — Operative Front"]
+        S1["Angebot erfassen: PDF · Foto · E-Mail · Beispiel"] --> S2["Extraktion (Mock) füllt Kopf und Positionen"]
+        S2 --> S3["SmartTable-Liste: filtern, Visual Filter pro Filiale"]
+        S3 --> S4["Detail: Positionen korrigieren, E-Mail-Rückfrage mit PDF/XLSX"]
+        S4 --> S5["Workflow-Aktionen wie in Front 1"]
+    end
+    subgraph ALP["Front 3 · Analytical List Page — Management / Controlling"]
+        A1["Aggregierte Sicht öffnen"] --> A2["Chart: Betrag pro Filiale und pro Status"]
+        A2 --> A3["Säule anklicken — Tabelle wird gefiltert"]
+        A3 --> A4["Auffälligkeit erkennen (nur lesen)"]
+    end
+    SVC[("ScanToPoService — gemeinsames CAP-Backend<br/>Regeln und Funktionstrennung serverseitig")]
+    F3 -.-> SVC
+    S5 -.-> SVC
+    A2 -.-> SVC
+```
+
+Ausführliche Beschreibung der drei Muster — Aufbau, Ablauf in
+Schritten, bewusste Grenzen, Technik-Notizen:
+**[docs/three-frontends.md](docs/three-frontends.md)**.
 
 | Layer | Implementation |
 |---|---|
-| Backend | SAP CAP (Node.js / CDS), service `ScanToPoService` at `/odata/v4/scan-to-po` |
-| Data model | `PurchaseRequests`, `PurchaseRequestItems`, `SourceDocuments` (original files), `DemoUsers`, non-persistent `EmailInbox` |
-| Frontend 1 | **Fiori Elements** — list report + object page rendered purely from CDS annotations (`app/fiori-elements/annotations.cds`), no view/controller code |
-| Frontend 2 | **Freestyle SAPUI5** — analytical list page with a server-side `$apply` aggregation visual filter (amount by store), object-page-style detail, e-mail inbox view (`app/review/webapp`) |
+| Backend | SAP CAP (Node.js / CDS), service `ScanToPoService` at `/odata/v4/scan-to-po`, plus OData V2 at `/odata/v2/scan-to-po` (V2 adapter, serves the SmartTable) |
+| Data model | `PurchaseRequests`, `PurchaseRequestItems`, `PurchaseOrders` (with items + RETURN lines), `SourceDocuments` (original files), `SentEmails` (demo outbox), `DemoUsers`, non-persistent `EmailInbox` |
+| Frontend 1 | **Fiori Elements** (Verwaltung) — list report + object page rendered purely from CDS annotations (`app/fiori-elements/annotations.cds`), no view/controller code except the e-mail action extension |
+| Frontend 2 | **Freestyle SAPUI5** (operative Front) — SmartTable list on OData V2 with a server-side `$apply` visual filter (amount by store), object-page-style detail on V4, e-mail inbox view (`app/review/webapp`) |
+| Frontend 3 | **Analytical List Page** (Management) — Fiori Elements chart + table on the same service, read-only (`app/analytics`) |
 | Database | SQLite locally (seed CSVs in `db/data`); SAP HANA Cloud in the production profile — pure configuration, no code fork |
 | Auth | Demo users locally; XSUAA with the four business roles in the production profile (actor resolved from the JWT, SoD rules unchanged) |
 
@@ -130,6 +203,7 @@ service hookup, not a rewrite:
 | Document extraction | `srv/mock-dox.js` (deterministic per sample variant) | **SAP Document Information Extraction (DOX)** with supplier templates |
 | PO creation | `srv/mock-po.js` — BAPI-shaped payload + RETURN table | **`API_PURCHASEORDER_PROCESS_SRV`** (wraps `BAPI_PO_CREATE1`) via Destination + Cloud Connector |
 | E-mail intake | Simulated inbox (3 fixture mails) | **SAP Integration Suite** mail monitoring with deduplication |
+| Supplier inquiry e-mail | Demo outbox (`SentEmails`); PDF dossier / Excel generated server-side (`srv/pdf-dossier.js`, `srv/xlsx-export.js`) | Real SMTP sending via destination / Integration Suite |
 | Master data checks | `srv/mock-masterdata.js` (plants, materials, suppliers, limits) | Released S/4 APIs: business partner, material/listing, contract prices, budgets |
 | File storage | Bytes in the local database | SAP Document Management Service; **SAP Malware Scanning Service** before storage (the local guard checks type/size only — it is not a virus scan) |
 | Approval workflow | In-app status chain with SoD | SAP Build Process Automation + Task Center, identities via SAP Cloud Identity Services |
@@ -157,7 +231,8 @@ Then open:
 
 - Freestyle review app: <http://localhost:4004/review/webapp/index.html>
 - Fiori Elements app: <http://localhost:4004/fiori-elements/webapp/index.html>
-- OData service: `http://localhost:4004/odata/v4/scan-to-po`
+- Analytical List Page: <http://localhost:4004/analytics/webapp/index.html>
+- OData service: `http://localhost:4004/odata/v4/scan-to-po` (V2: `/odata/v2/scan-to-po`)
 
 In the Fiori Elements app, workflow actions ask for the acting demo user
 (`USER01`–`USER04`) as an action parameter; the freestyle app has a user
@@ -167,19 +242,24 @@ switcher in the header. Full walkthrough, button map and troubleshooting:
 ## Repository structure
 
 ```
-db/schema.cds              Data model: requests, items, source documents
+db/schema.cds              Data model: requests, items, orders, source documents, outbox
 srv/service.cds            OData V4 service definition + actions
 srv/service.js             Action logic, role checks, segregation of duties
 srv/mock-dox.js            Mock document extraction (5 sample variants)
 srv/mock-po.js             BAPI_PO_CREATE1 simulation + 15-check catalog
-srv/mock-masterdata.js     Mock master data: 4 stores/budgets, 21 materials, 8 suppliers
+srv/mock-masterdata.js     Mock master data: stores/budgets, 21 materials, 8 suppliers
 srv/mock-mail.js           Simulated purchasing inbox (3 mails)
-app/review/webapp/         Freestyle SAPUI5 app (list, detail, inbox)
-app/fiori-elements/        Fiori Elements app (annotations only)
-approuter/                 SAP AppRouter (routes for both UIs + OData)
+srv/pdf-dossier.js         Server-side PDF dossier (inquiry attachment + export)
+srv/xlsx-export.js         Server-side Excel export of a request
+app/review/webapp/         Freestyle SAPUI5 app (SmartTable list, detail, inbox)
+app/fiori-elements/        Fiori Elements app (annotations only + e-mail extension)
+app/analytics/             Analytical List Page app (annotations only)
+docs/architecture.svg      Layered architecture diagram (three fronts, one foundation)
+docs/three-frontends.md    The three front patterns in detail (roles, flows, limits)
+approuter/                 SAP AppRouter (routes for the two transactional UIs + OData)
 tools/make-app-zip.js      Dependency-free ZIP writer for the MTA build
 examples/                  Example PO payload as sent to the S/4 API
-mta.yaml                   BTP deployment descriptor (CF)
+mta.yaml                   BTP deployment descriptor (CF) — ALP not wired yet
 xs-security.json           XSUAA scopes + role templates (4 business roles)
 LOCAL_RUN.md               Full local run + scenario documentation (German)
 ```
@@ -206,9 +286,11 @@ oder E-Mail erfasst, die Felder werden extrahiert und in einer Vier-Augen-Kette
 (Erfasser → Prüfer → Freigeber, Funktionstrennung serverseitig erzwungen)
 geprüft und freigegeben; erst danach entsteht per BAPI-förmiger Simulation
 (`BAPI_PO_CREATE1` mit vollständiger RETURN-Tabelle und 15-teiligem
-Ausnahme-Katalog) eine Bestellung. Zwei Frontends — Fiori Elements (rein
-annotierungsgetrieben) und eine handgebaute SAPUI5-App — teilen sich dasselbe
-CAP-Backend und dieselben Regeln. Lokal laufen Extraktion und Bestellanlage
+Ausnahme-Katalog) eine Bestellung. **Ein Fundament, drei Fronten** auf demselben
+CAP-Backend und denselben Regeln: Fiori Elements (rein
+annotierungsgetrieben) für die Verwaltung, eine handgebaute
+SAPUI5-App für die operative Erfassung und eine Analytical List
+Page (nur Lesen) für Management und Controlling. Lokal laufen Extraktion und Bestellanlage
 gegen Mocks; der Produktivpfad (DOX, `API_PURCHASEORDER_PROCESS_SRV` über
 Destination/Cloud Connector, HANA Cloud, XSUAA-Rollen) ist als Zielbild
 beschrieben und das BTP-Deployment ist verpackt und lokal validiert.

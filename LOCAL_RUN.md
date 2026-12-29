@@ -1961,3 +1961,67 @@ Kein `npm install` nötig.
 **Rollback-Punkt:** Commit `a632d119` (Stand nach Abschnitt 21) —
 Änderungen an `app/fiori-elements/annotations.cds` und die beiden
 Wertelisten-Entities in `srv/service.cds` zurücknehmen genügt.
+
+## 23. Dokumentation: „Ein Fundament, drei Fronten" (2026-12-29)
+
+**Anlass:** Die Anwenderin hat das Bedienmuster des Projekts
+ausdrücklich so festgelegt und bestätigt: Die drei Frontends sind
+keine Technik-Varianten desselben Bildschirms, sondern drei
+Oberflächen für drei Rollen auf **einem** gemeinsamen Fundament —
+Verwaltung/Sachbearbeitung (Fiori Elements), operative Front
+(Freestyle UI5), Management/Controlling (ALP). Diese Runde ändert
+**nur Dokumentation, keinen Code** und keine der drei Apps.
+
+**Geändert / neu:**
+
+- **`docs/architecture.svg`** (neu): Schichten-Architekturdiagramm
+  (deutsche Beschriftung) — oben die drei Fronten mit Rolle und
+  Endpunkt, in der Mitte der `ScanToPoService` (V4 + V2-Adapter)
+  mit Geschäftslogik und serverseitigen Regeln, darunter die
+  Datenhaltung (SQLite lokal / HANA Cloud + XSUAA im
+  Produktiv-Profil) und als gestrichelte Box die Mock-→-Zielbild-
+  Zuordnung (DOX, `API_PURCHASEORDER_PROCESS_SRV`, Integration
+  Suite/SMTP, S/4-APIs). Per Headless-Render geprüft.
+- **`docs/three-frontends.md`** (neu): Die drei Muster im Detail —
+  gemeinsames Fundament (Service, Endpunkte, Datenmodell,
+  Statuskette, Regeln), danach pro Front: Zielrolle, Szenario,
+  Aufbau, Ablauf in Schritten, bewusste Grenzen und
+  Technik-Notizen (u. a. warum Front 2 und 3 mit UI5 1.120.54
+  starten, Front 1 mit 1.120.0; warum die ALP keine Bearbeitung
+  hat; dass die ALP noch nicht im `mta.yaml` verdrahtet ist).
+- **`README.md`** (umgebaut): Die alte Sektion „Architecture —
+  One CAP backend, two frontends" ist ersetzt durch
+  **„Architektur: Ein Fundament, drei Fronten"** mit eingebettetem
+  SVG, je einem Absatz pro Front (Rolle, Szenario, Begründung),
+  einer Vergleichstabelle (Rolle / Floorplan / Stärken / Grenzen /
+  Endpunkt) und einem **Mermaid-Flussdiagramm** mit den drei
+  Abläufen (Transaktion, Front inkl. Erfassung und Rückfrage,
+  Analyse) über dem gemeinsamen Service. Das Mermaid-Diagramm
+  wurde mit dem offiziellen Mermaid-Parser (v10) auf Syntax
+  geprüft (`mermaid.parse` → OK), damit GitHub es rendert.
+  Mitgezogen: Layer-Tabelle auf drei Fronten + V2-Endpunkt +
+  `SentEmails` aktualisiert, Mock-Tabelle um die
+  Lieferanten-Rückfrage (Demo-Postausgang, PDF/XLSX serverseitig)
+  ergänzt, Start-URLs um die ALP ergänzt, Repository-Struktur um
+  `app/analytics/`, `docs/` und die neuen `srv/`-Dateien
+  (`mock-recipients.js`, `pdf-dossier.js`, `xlsx-export.js`)
+  ergänzt, Seed-Beschreibung auf die aktuelle Basis
+  (17 Anträge / 11 Filialen / CHF 19'075) korrigiert, deutsche
+  Kurzfassung von „zwei Frontends" auf „ein Fundament, drei
+  Fronten" umgestellt.
+
+**Ehrlichkeits-Abgleich:** Die Dokumentation beschreibt den Stand
+des Codes zum Zeitpunkt dieser Runde (Head vor diesem Commit):
+Extraktion und Bestellanlage sind als Mocks gekennzeichnet, die
+ALP-Verdrahtung im MTA als offen, die ALP-Beschreibung entspricht
+§19 (Chart pro Filiale + Visual Filter pro Status). Keine
+Funktions- oder Verhaltensänderung an den Apps.
+
+**Aktualisierung auf dem Mac:** `git pull` genügt (nur
+Dokumentation). Kein `npm install`, kein `cds deploy`, kein
+Server-Neustart nötig.
+
+**Rollback-Punkt:** Commit `56e935f8` (Stand nach Abschnitt 22) —
+die vier Dateien dieser Runde (README.md, LOCAL_RUN.md,
+docs/architecture.svg, docs/three-frontends.md) zurücknehmen
+genügt.

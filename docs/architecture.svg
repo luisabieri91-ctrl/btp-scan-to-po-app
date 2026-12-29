@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="836" viewBox="0 0 1280 836" font-family="'72', Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1280" height="836" fill="#ffffff"/>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#5f6a75"/></marker></defs>
+<text x="20" y="34" font-size="21" fill="#1d2d3e" font-weight="bold" text-anchor="start" >Scan-to-PO — Architektur: Ein Fundament, drei Fronten</text>
+<text x="20" y="57" font-size="13" fill="#5f6a75" font-weight="normal" text-anchor="start" >Gleicher Prozess, gleiche Daten, gleiche Regeln — drei Oberflächen für drei Rollen</text>
+<rect x="20" y="78" width="400" height="182" rx="8" fill="#ffffff" stroke="#c4ccd4" stroke-width="1.2"/>
+<path d="M 20 86 a8 8 0 0 1 8 -8 h 384 a8 8 0 0 1 8 8 v 22 h -400 z" fill="#0a6ed1"/>
+<text x="34" y="98" font-size="12.5" fill="#ffffff" font-weight="bold" text-anchor="start" >FRONT 1 · FIORI ELEMENTS</text>
+<text x="34" y="136" font-size="15" fill="#1d2d3e" font-weight="bold" text-anchor="start" >List Report + Object Page</text>
+<text x="34" y="158" font-size="12.5" fill="#0a6ed1" font-weight="bold" text-anchor="start" >Rolle: Verwaltung / Sachbearbeitung</text>
+<text x="34" y="186" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Rein aus CDS-Annotationen generiert</text>
+<text x="34" y="205" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Standard-Workflow: Prüfen → Freigeben → Bestellung</text>
+<text x="34" y="224" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Vier Selektionsfelder mit Suchhilfen</text>
+<text x="34" y="243" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Custom Action „E-Mail senden“ in der Liste</text>
+<rect x="440" y="78" width="400" height="182" rx="8" fill="#ffffff" stroke="#c4ccd4" stroke-width="1.2"/>
+<path d="M 440 86 a8 8 0 0 1 8 -8 h 384 a8 8 0 0 1 8 8 v 22 h -400 z" fill="#54455e"/>
+<text x="454" y="98" font-size="12.5" fill="#ffffff" font-weight="bold" text-anchor="start" >FRONT 2 · FREESTYLE UI5 (HANDGEBAUT)</text>
+<text x="454" y="136" font-size="15" fill="#1d2d3e" font-weight="bold" text-anchor="start" >SmartTable-Liste + Detailseite</text>
+<text x="454" y="158" font-size="12.5" fill="#54455e" font-weight="bold" text-anchor="start" >Rolle: Operative Front</text>
+<text x="454" y="186" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Eingang: PDF · Foto · E-Mail · Beispiele</text>
+<text x="454" y="205" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Visual Filter: Betrag pro Filiale (Chart in der Liste)</text>
+<text x="454" y="224" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Positionen im Detail inline korrigieren</text>
+<text x="454" y="243" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  E-Mail-Rückfrage mit PDF-/XLSX-Anhang</text>
+<rect x="860" y="78" width="400" height="182" rx="8" fill="#ffffff" stroke="#c4ccd4" stroke-width="1.2"/>
+<path d="M 860 86 a8 8 0 0 1 8 -8 h 384 a8 8 0 0 1 8 8 v 22 h -400 z" fill="#107e3e"/>
+<text x="874" y="98" font-size="12.5" fill="#ffffff" font-weight="bold" text-anchor="start" >FRONT 3 · ANALYTICAL LIST PAGE</text>
+<text x="874" y="136" font-size="15" fill="#1d2d3e" font-weight="bold" text-anchor="start" >Chart + Tabelle (Fiori Elements)</text>
+<text x="874" y="158" font-size="12.5" fill="#107e3e" font-weight="bold" text-anchor="start" >Rolle: Management / Controlling</text>
+<text x="874" y="186" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Säulenchart: Betrag pro Filiale (serverseitiges $apply)</text>
+<text x="874" y="205" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Visual Filter: Betrag pro Status</text>
+<text x="874" y="224" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Klick auf eine Säule filtert die Tabelle</text>
+<text x="874" y="243" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Nur lesen — Überblick statt Bearbeitung</text>
+<line x1="220" y1="264" x2="220" y2="318" stroke="#5f6a75" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="220" y="276" font-size="10.5" fill="#5f6a75" font-weight="normal" text-anchor="middle" >OData V4</text>
+<line x1="640" y1="264" x2="640" y2="318" stroke="#5f6a75" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="640" y="276" font-size="10.5" fill="#5f6a75" font-weight="normal" text-anchor="middle" >OData V2 + V4</text>
+<line x1="1060" y1="264" x2="1060" y2="318" stroke="#5f6a75" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="1060" y="276" font-size="10.5" fill="#5f6a75" font-weight="normal" text-anchor="middle" >OData V4 · $apply</text>
+<rect x="20" y="322" width="1240" height="148" rx="8" fill="#f4f6f8" stroke="#354a5f" stroke-width="1.6"/>
+<path d="M 20 330 a8 8 0 0 1 8 -8 h 1224 a8 8 0 0 1 8 8 v 22 h -1240 z" fill="#354a5f"/>
+<text x="34" y="342" font-size="12.5" fill="#ffffff" font-weight="bold" text-anchor="start" >GEMEINSAMES FUNDAMENT · SAP CAP (NODE.JS / CDS)</text>
+<text x="34" y="380" font-size="15" fill="#1d2d3e" font-weight="bold" text-anchor="start" >ScanToPoService</text>
+<text x="196" y="380" font-size="12.5" fill="#1d2d3e" font-weight="normal" text-anchor="start" >—  /odata/v4/scan-to-po   ·   /odata/v2/scan-to-po (OData-V2-Adapter für die SmartTable)</text>
+<text x="34" y="406" font-size="12.5" fill="#354a5f" font-weight="bold" text-anchor="start" >Geschäftslogik — eine Implementierung für alle drei Fronten</text>
+<text x="34" y="428" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Aktionen: uploadAndExtract · confirmItem · markReviewed · release ·</text>
+<text x="34" y="446" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  createPurchaseOrder · correctItems · E-Mail-Rückfrage (prepare/send) · PDF-/XLSX-Erzeugung</text>
+<text x="660" y="406" font-size="12.5" fill="#354a5f" font-weight="bold" text-anchor="start" >Regeln — serverseitig erzwungen, nicht im UI</text>
+<text x="660" y="428" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Funktionstrennung / Vier-Augen: Erfasser ≠ Prüfer ≠ Freigeber</text>
+<text x="660" y="446" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  15-teiliger Ausnahme-Katalog · Datei-Guard (Magic Bytes, 10 MB) · Drafts</text>
+<line x1="640" y1="474" x2="640" y2="524" stroke="#5f6a75" stroke-width="1.6" marker-end="url(#arr)"/>
+<text x="652" y="490" font-size="10.5" fill="#5f6a75" font-weight="normal" text-anchor="start" >CDS-Datenmodell</text>
+<rect x="20" y="528" width="610" height="96" rx="8" fill="#ffffff" stroke="#c4ccd4" stroke-width="1.2"/>
+<text x="34" y="552" font-size="11" fill="#5f6a75" font-weight="bold" text-anchor="start" >LOKAL</text>
+<text x="34" y="574" font-size="12.5" fill="#1d2d3e" font-weight="bold" text-anchor="start" >SQLite (db.sqlite) — Seed-Daten aus db/data (CSV)</text>
+<text x="34" y="596" font-size="11.5" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  PurchaseRequests · PurchaseRequestItems · PurchaseOrders (+ Positionen / RETURN-Zeilen)</text>
+<text x="34" y="613" font-size="11.5" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  SourceDocuments (Original-Belege) · SentEmails (Demo-Postausgang) · DemoUsers</text>
+<rect x="650" y="528" width="610" height="96" rx="8" fill="#ffffff" stroke="#c4ccd4" stroke-width="1.2"/>
+<text x="664" y="552" font-size="11" fill="#5f6a75" font-weight="bold" text-anchor="start" >PRODUKTIV-PROFIL — NUR KONFIGURATION, KEIN CODE-FORK</text>
+<text x="664" y="574" font-size="12.5" fill="#1d2d3e" font-weight="bold" text-anchor="start" >SAP HANA Cloud + XSUAA</text>
+<text x="664" y="596" font-size="11.5" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Vier Geschäftsrollen: Erfasser · Prüfer · Freigeber · Einkäufer</text>
+<text x="664" y="613" font-size="11.5" fill="#1d2d3e" font-weight="normal" text-anchor="start" >•  Akteur aus dem JWT statt Demo-Benutzer (gleiche SoD-Regeln)</text>
+<rect x="20" y="648" width="1240" height="128" rx="8" fill="#fffdf5" stroke="#e78c07" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="34" y="674" font-size="12" fill="#8a5a00" font-weight="bold" text-anchor="start" >MOCKS HEUTE  →  ECHTE SERVICES IM ZIELBILD  (gleiche Schnittstellen — Austausch ohne Umbau der Fronten)</text>
+<text x="34" y="700" font-size="12" fill="#1d2d3e" font-weight="bold" text-anchor="start" >Extraktion:</text>
+<text x="150" y="700" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >srv/mock-dox.js (deterministisch)  →  SAP Document Information Extraction (DOX)</text>
+<text x="34" y="719" font-size="12" fill="#1d2d3e" font-weight="bold" text-anchor="start" >Bestellung:</text>
+<text x="150" y="719" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >BAPI_PO_CREATE1-Simulation mit RETURN-Tabelle (srv/mock-po.js)  →  API_PURCHASEORDER_PROCESS_SRV im S/4</text>
+<text x="34" y="738" font-size="12" fill="#1d2d3e" font-weight="bold" text-anchor="start" >E-Mail:</text>
+<text x="150" y="738" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >Simuliertes Postfach + Demo-Postausgang  →  SAP Integration Suite (Postfach) / SMTP (Versand)</text>
+<text x="34" y="757" font-size="12" fill="#1d2d3e" font-weight="bold" text-anchor="start" >Stammdaten:</text>
+<text x="150" y="757" font-size="12" fill="#1d2d3e" font-weight="normal" text-anchor="start" >srv/mock-masterdata.js (Filialen, Materialien, Lieferanten)  →  freigegebene S/4-APIs</text>
+<text x="20" y="806" font-size="11.5" fill="#5f6a75" font-weight="normal" text-anchor="start" >Deployment-Packaging: mta.yaml + AppRouter verdrahten Service, Fiori-Elements- und Freestyle-App (HTML5 Apps). Die ALP läuft lokal;</text>
+<text x="20" y="824" font-size="11.5" fill="#5f6a75" font-weight="normal" text-anchor="start" >ihre MTA-Verdrahtung ist ein eigener, noch offener Schritt. Alle Daten sind fiktive Beispieldaten.</text>
+</svg>
