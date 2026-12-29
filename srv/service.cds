@@ -213,6 +213,18 @@ service ScanToPoService {
     recipients : many InquiryRecipient;
   }
 
+  /**
+   * Frei eingegebener Zusatz-Empfaenger der Rueckfrage (z. B. die eigene
+   * E-Mail-Adresse in der Fiori-Elements-App): Name optional, E-Mail
+   * Pflicht, Format wird serverseitig geprueft. Laeuft zusaetzlich zu den
+   * Empfaengern aus der Werteliste (recipientKeys) in denselben
+   * Demo-Postausgang – kein echter SMTP-Versand.
+   */
+  type FreeRecipient {
+    name  : String(120);
+    email : String(120);
+  }
+
   /** Ergebnis des Standalone-PDF-Exports (Base64, Download im Browser). */
   type PdfExport {
     fileName    : String(200);
@@ -235,7 +247,7 @@ service ScanToPoService {
    * samt Anhaengen im Demo-Postausgang (SentEmails) ab. Kein echter
    * Versand – in Produktion Mail-Service/Destination.
    */
-  action sendInquiry(requestID : UUID, userId : String, recipientKeys : array of String, subject : String, body : LargeString, attachPdf : Boolean, attachExcel : Boolean) returns String;
+  action sendInquiry(requestID : UUID, userId : String, recipientKeys : array of String, extraRecipients : array of FreeRecipient, subject : String, body : LargeString, attachPdf : Boolean, attachExcel : Boolean) returns String;
 
   /**
    * Antragsdossier als PDF erzeugen (dieselbe Erzeugung wie der

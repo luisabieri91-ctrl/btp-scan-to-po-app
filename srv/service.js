@@ -832,21 +832,34 @@ module.exports = cds.service.impl(async function () {
   // Keine Rollenpruefung (eine Rueckfrage ist kein Workflow-Schritt),
   // aber der Absender muss ein bekannter Demo-Benutzer sein.
   this.on('sendInquiry', async (req) => {
-    const { requestID, userId, recipientKeys, subject, body, attachPdf, attachExcel } = req.data;
+    const { requestID, userId, recipientKeys, extraRecipients, subject, body, attachPdf, attachExcel } = req.data;
     const sender = resolveActor(req, userId);
     if (!sender) req.reject(403, unknownActorMessage(userId));
     const data = await loadDossierData(requestID);
     if (!data) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
     const { request } = data;
     const keys = Array.isArray(recipientKeys) ? recipientKeys : [];
-    if (!keys.length)
+    const extrasRaw = Array.isArray(extraRecipients) ? extraRecipients : [];
+    if (!keys.length && !extrasRaw.length)
       return req.error(400, 'Bitte mindestens einen Empfänger wählen.');
     if (!subject || !String(subject).trim())
       return req.error(400, 'Bitte einen Betreff angeben.');
     if (!body || !String(body).trim())
       return req.error(400, 'Die Nachricht darf nicht leer sein.');
     const options = await buildRecipientOptions(request);
-    const chosen = options.filter((o) => keys.includes(o.recipientKey));
+    const chosen = options.filter((o) => keys.includes(o.recipientKey))
+      .map((o) => ({ display: `${o.name} <${o.email}>` }));
+    // Frei eingegebene Zusatz-Empfaenger (Fiori-Elements-Dialog):
+    // Name optional, E-Mail Pflicht + einfaches Format-Check. Kein
+    // echter Versand – die Mail landet wie alle anderen im Postausgang.
+    const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+    for (const e of extrasRaw) {
+      const email = String((e && e.email) || '').trim();
+      if (!EMAIL_RE.test(email))
+        return req.error(400, `Ungültige E-Mail-Adresse: ${email || '(leer)'}.`);
+      const name = String((e && e.name) || '').trim();
+      chosen.push({ display: name ? `${name} <${email}>` : email });
+    }
     if (!chosen.length)
       return req.error(400, 'Kein gültiger Empfänger gewählt.');
 
@@ -873,7 +886,7 @@ module.exports = cds.service.impl(async function () {
     await INSERT.into(db.SentEmails).entries({
       ID: sentId,
       request_ID: requestID,
-      recipients: chosen.map((o) => `${o.name} <${o.email}>`).join(', '),
+      recipients: chosen.map((o) => o.display).join(', '),
       subject: String(subject).trim(),
       body: String(body),
       senderId: sender.id,

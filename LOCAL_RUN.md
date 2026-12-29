@@ -1616,3 +1616,79 @@ SentEmails/SentEmailAttachments + DemoUsers-Spalte email), Server
 neu starten, Seite hart neu laden (Cmd+Shift+R).
 
 **Rollback-Punkt:** Commit `cb852e6f` (Stand nach Abschnitt 16).
+
+## 18. „E-Mail senden" in der Fiori-Elements-App (2026-12-29)
+
+Die FE-App (List Report) hat jetzt denselben E-Mail-Workflow wie
+die Freestyle-App (§17), als Custom Action in der Tabellen-Toolbar
+direkt neben „Bestellung anlegen".
+
+**Frontend (nur FE-App):**
+- Manifest: Custom Action `EmailSend` auf der LineItem-Collection
+  (`controlConfiguration`), Press-Handler
+  `/extension/scan2po.fiorielements.ext.ListReportExt.onEmailSend`.
+- Controller Extension `ext/ListReportExt.controller.js`
+  (registriert über
+  `sap.ui5.extends.extensions."sap.ui.controllerExtensions"` mit
+  Schlüssel `sap.fe.templates.ListReport.ListReportController`).
+  Sie liest die Auswahl per ExtensionAPI (`getSelectedContexts()`);
+  ohne Auswahl kommt der Hinweis „Bitte zuerst einen Antrag in der
+  Liste auswählen."
+- Dialog `ext/EmailDialog.fragment.xml`: gleicher Aufbau wie in
+  der Freestyle-App (Empfänger-MultiComboBox, Betreff, Nachricht,
+  Anhang-Checkboxen PDF/Excel), vorbefüllt über die unveränderte
+  Backend-Action `prepareInquiry`. Absender ist fix USER01
+  (die FE-App hat keinen Benutzer-Umschalter).
+- **Standard-Empfänger ist Luisa Bieri
+  <luisa.bieri91@gmail.com>** (vorausgewählt, entfernbar). Demo-
+  Benutzer und Lieferant stehen wie gehabt zur Auswahl; im Feld
+  „Weitere E-Mail-Adresse" lassen sich freie Adressen eintippen
+  (mehrere mit Komma getrennt).
+
+**Backend (kleine, abwärtskompatible Erweiterung):**
+`sendInquiry` akzeptiert neu den optionalen Parameter
+`extraRecipients: array of FreeRecipient {name, email}`.
+Freie Empfänger werden serverseitig validiert (E-Mail-Format per
+Regex; ungültig → HTTP 400 „Ungültige E-Mail-Adresse: …") und wie
+alle anderen Empfänger in den Demo-Postausgang `SentEmails`
+geschrieben (kein echtes SMTP). Die Freestyle-App ruft die Action
+weiterhin ohne den neuen Parameter auf – Verhalten unverändert.
+**Kein DB-Schema-Umbau** (nur Action-Parameter).
+
+**Technik-Notiz (FE-Custom-Actions, UI5 1.120):** Der Press-
+String muss die Form `/extension/<Modulpfad>.<Methode>` haben,
+damit FE den Handler auf der ExtensionAPI auflöst; die Extension
+muss als Datei `<Name>.controller.js` vorliegen und im Manifest
+unter dem Namen des erweiterten Controllers (hier
+`sap.fe.templates.ListReport.ListReportController`) registriert
+sein. Component-preload.js wurde entsprechend neu erzeugt
+(manifest.json eingebettet, `flexBundle: false`).
+
+**Verifikation** (Headless-Chrome/CDP, Testkopie mit frisch
+deployter Seed-DB; echter Seed-Bestand unberührt: weiterhin
+17 Anträge / CHF 19'075): Button „E-Mail senden" in der Toolbar
+neben „Bestellung anlegen" sichtbar; Klick ohne Auswahl →
+Hinweis-Dialog; Anomalie-Antrag ANG-2026-1325 (Werk 2000)
+gewählt → Dialog mit Standard-Empfängerin
+luisa.bieri91@gmail.com, Betreff vorbefüllt, Nachricht enthält
+„[Fehler 213] Betrieb 2000 … geschlossen"; Senden (PDF angehakt)
+→ Toast „E-Mail gesendet (Demo-Postausgang)"; API bestätigt
+Postausgang-Zeile mit Empfänger „Luisa Bieri
+<luisa.bieri91@gmail.com>" und Anhang
+`Antragsdossier_ANG-2026-1325.pdf`. Dieselbe Mail ist in der
+Freestyle-App im Detail unter „Gesendete Rückfragen" sichtbar
+(gemeinsame Tabelle SentEmails). Regression Freestyle-App:
+eigener Dialog, Empfänger Laura Freigeber gewählt, gesendet →
+Toast + zweite Postausgang-Zeile. API-Tests: alte Aufrufform ohne
+`extraRecipients` funktioniert; ungültige freie Adresse → 400.
+Screenshots unter
+`~/workspace/goals/sap/hidden_files/fe-email-button/`
+(01 Toolbar, 02 Dialog vorbefüllt, 03 Toast, 04 Freestyle-Detail
+mit beiden Mails im Postausgang).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). **Kein `npm install` und
+kein `cds deploy` nötig** (keine neuen Abhängigkeiten, keine
+Tabellenänderung).
+
+**Rollback-Punkt:** Commit `8991c7b4` (Stand nach Abschnitt 17).

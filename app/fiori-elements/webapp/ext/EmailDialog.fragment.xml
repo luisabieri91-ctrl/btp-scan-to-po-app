@@ -1,0 +1,35 @@
+<core:FragmentDefinition
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core">
+  <!--
+    E-Mail-Rueckfrage aus dem Fiori-Elements List Report (Custom Action
+    "E-Mail senden"). Reines Layout – die Verdrahtung (Befuellen,
+    Validierung, Senden) macht die Controller Extension
+    ext/ListReportExt.js, damit dasselbe serverseitige Verhalten wie
+    im Freestyle-Dialog gilt (prepareInquiry / sendInquiry).
+  -->
+  <Dialog id="feEmailDialog" title="E-Mail-Rückfrage" contentWidth="44rem" draggable="true">
+    <content>
+      <VBox class="sapUiSmallMargin">
+        <Label text="Empfänger"/>
+        <MultiComboBox id="feEmailRecipients" width="100%" placeholder="Empfänger wählen …"/>
+        <Label text="Weitere E-Mail-Adresse" class="sapUiSmallMarginTop"/>
+        <Input id="feEmailExtra" width="100%"
+          placeholder="Optional – mehrere mit Komma trennen"/>
+        <Label text="Betreff" class="sapUiSmallMarginTop"/>
+        <Input id="feEmailSubject" width="100%"/>
+        <Label text="Nachricht" class="sapUiSmallMarginTop"/>
+        <TextArea id="feEmailBody" width="100%" rows="12"/>
+        <Label text="Anhang" class="sapUiSmallMarginTop"/>
+        <VBox>
+          <CheckBox id="feEmailAttachPdf" text="PDF-Dossier anhängen" selected="true"/>
+          <CheckBox id="feEmailAttachExcel" text="Excel-Datei anhängen" selected="false"/>
+        </VBox>
+      </VBox>
+    </content>
+    <buttons>
+      <Button id="feEmailSend" text="Senden" icon="sap-icon://email" type="Emphasized" enabled="false"/>
+      <Button id="feEmailCancel" text="Abbrechen"/>
+    </buttons>
+  </Dialog>
+</core:FragmentDefinition>
