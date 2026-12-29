@@ -1535,3 +1535,84 @@ Seite hart neu laden (Cmd+Shift+R) – kein DB-Redeploy nötig
 (nur CSS geändert).
 
 **Rollback-Punkt:** Commit `2cebcaa6` (Stand nach Abschnitt 15).
+
+## 17. E-Mail-Rückfrage mit Anhängen + PDF-Export (2026-12-29)
+
+**Was die Benutzerin wollte:** In der Detailansicht eines Antrags
+(freestyle Review-App) direkt eine Rückfrage per E-Mail stellen
+können, ohne in ein Mailprogramm zu wechseln – inkl. Anhängen
+(PDF-Dossier / Excel) und einem eigenständigen PDF-Export-Button.
+
+**Umsetzung:**
+
+- **Datenmodell** (`db/schema.cds`): Neue Entitäten `SentEmails`
+  (Demo-Postausgang: Empfänger, Betreff, Text, Absender, Zeitstempel,
+  Anhang-Dateinamen, Assoziation zum Antrag) und
+  `SentEmailAttachments` (Komposition; Dateiname, MIME-Typ, Bytes als
+  `LargeBinary` mit `@Core.MediaType` – Abruf wie bei den
+  Original-Belegen über `GET /SentEmailAttachments(<ID>)/content`).
+  `DemoUsers` hat neu die Spalte `email` (Seed-CSV ergänzt:
+  anna.erfasser@ / peter.pruefer@ / laura.freigeber@ /
+  karl.einkaeufer@beispiel.ch).
+- **Service** (`srv/service.cds` / `srv/service.js`): `SentEmails` und
+  `SentEmailAttachments` nur lesend exponiert; Schreiben nur über
+  Aktionen:
+  - `prepareInquiry(requestID, userId)` liefert Betreff
+    („Rückfrage zu Antrag <Nr.> – <Lieferant>“), den vorbefüllten
+    Text (Antragsdaten + getroffene Fehler/Warnungen aus demselben
+    Ausnahmen-Katalog `runChecks` in `srv/mock-po.js`) und die
+    Empfängerliste (4 Demo-Benutzer + Lieferant des Antrags,
+    Adresse aus `srv/mock-recipients.js` abgeleitet).
+  - `sendInquiry(requestID, userId, recipientKeys, subject, body,
+    attachPdf, attachExcel)` validiert (mind. 1 Empfänger, Betreff
+    und Text nicht leer; Absender muss ein bekannter Demo-Benutzer
+    sein, keine Rollenprüfung – eine Rückfrage ist kein
+    Workflow-Schritt), erzeugt die Anhänge echt und legt die Mail
+    samt Anhängen im Postausgang ab.
+  - `exportRequestPdf(requestID)` liefert dasselbe Dossier-PDF als
+    Base64 (Button „Als PDF exportieren“ in der Detailansicht).
+- **Anhang-Erzeugung** (neue Abhängigkeiten `pdfkit` und `exceljs`
+  in `package.json`): `srv/pdf-dossier.js` baut ein einseitiges
+  A4-Dossier (Antragsdaten, Positionen mit Summen,
+  Prüfungsergebnisse, Ablauf/Historie, bei vorhandener Bestellung
+  Bestellnummer + BAPI-RETURN-Zusammenfassung) – eine Erzeugung für
+  Mail-Anhang UND Export-Button. `srv/xlsx-export.js` baut die
+  echte .xlsx (Kopfblock + Positionen: Pos, Material, Bezeichnung,
+  Menge, Einheit, Einzelpreis, Gesamtpreis, MwSt %).
+- **UI** (`Detail.view.xml` / `Detail.controller.js`): Im Abschnitt
+  „Aktionen“ zwei neue Buttons: „E-Mail-Rückfrage“
+  (sap-icon://email) und „Als PDF exportieren“. Der Dialog
+  (MultiComboBox für Empfänger, Betreff-Input, TextArea, Checkboxen
+  „PDF-Dossier anhängen“ [Standard: an] / „Excel-Datei anhängen“)
+  sperrt „Senden“, bis Empfänger, Betreff und Text gefüllt sind;
+  Erfolg → MessageToast „E-Mail gesendet (Demo-Postausgang)“. Im
+  Abschnitt „Ablauf / Historie“ zeigt der neue Unterabschnitt
+  „Gesendete Rückfragen“ die Mails zum Antrag (Zeitpunkt, Absender,
+  Empfänger, Betreff) mit Download-Links auf die Anhänge.
+
+**Verifikation** (Headless-Chrome/CDP, Testkopie mit frisch
+deployter Seed-DB; echter Seed-Bestand unberührt: weiterhin
+17 Anträge / CHF 19'075): Anomalie-Antrag ANG-2026-1325
+(Werk 2000) – Dialog-Vorbe füllung enthält „[Fehler 213] Betrieb
+2000 … geschlossen“; Empfänger Karl Einkäufer + Lieferant gewählt,
+beide Anhänge angehakt → Toast, Postausgang-Zeile mit beiden
+Anhang-Links, nach Reload weiterhin sichtbar; API bestätigt
+Empfänger „Karl Einkäufer <…>, Retail Bedarf AG <…>“ und beide
+Anhänge (PDF per Media-URL heruntergeladen: gültiges 1-seitiges
+PDF mit Antragsdaten; XLSX: 18 Zeilen, Positions- und Summenwerte
+korrekt). Normaler Antrag ANG-2026-1301 (keine Treffer im Katalog)
+– Rückfrage nur mit PDF-Anhang gesendet. Standalone-Export lädt
+`Antragsdossier_ANG-2026-1325.pdf` herunter; Dossier eines Antrags
+mit Bestellung (ANG-2026-1290) enthält den Abschnitt „Bestellung
+(BAPI_PO_CREATE1)“ mit PO-Nummer und RETURN-Zusammenfassung.
+Validierung per API: ohne Empfänger → 400 „Bitte mindestens einen
+Empfänger wählen.“, leerer Text → 400. Screenshots unter
+`~/workspace/goals/sap/hidden_files/email-popup/`.
+
+**Aktualisierung auf dem Mac:** `git pull`, dann
+`npm install` (neue Abhängigkeiten pdfkit/exceljs), Seed-DB neu
+deployen (`cds deploy --to sqlite:db.sqlite` – neue Tabellen
+SentEmails/SentEmailAttachments + DemoUsers-Spalte email), Server
+neu starten, Seite hart neu laden (Cmd+Shift+R).
+
+**Rollback-Punkt:** Commit `cb852e6f` (Stand nach Abschnitt 16).

@@ -371,6 +371,14 @@
                       <Text text="Ab Status Freigegeben verfügbar (jeder Benutzer)" class="alpActionHint"
                         visible="{= ${status} !== 'Freigegeben'}"/>
                     </VBox>
+                    <VBox class="sapUiSmallMarginEnd">
+                      <Button text="E-Mail-Rückfrage" icon="sap-icon://email" press=".onEmailInquiry"/>
+                      <Text text="Rückfrage zum Antrag stellen (Demo-Postausgang)" class="alpActionHint"/>
+                    </VBox>
+                    <VBox>
+                      <Button text="Als PDF exportieren" icon="sap-icon://pdf-attachment" press=".onExportPdf"/>
+                      <Text text="Antragsdossier als PDF herunterladen" class="alpActionHint"/>
+                    </VBox>
                   </HBox>
                   <VBox id="bapiMessages" class="sapUiSmallMarginTop"/>
                 </VBox>
@@ -399,6 +407,44 @@
                   <Label text="Bestellung angelegt (durch)"/>
                   <HBox><Text text="{path: 'poCreatedBy', formatter: '.fmtUser'}"/><Text text="{path: 'poCreatedAt', formatter: '.fmtDateTime'}" class="sapUiSmallMarginBegin"/></HBox>
                 </f:SimpleForm>
+              </uxap:blocks>
+            </uxap:ObjectPageSubSection>
+            <!-- Gesendete Rueckfragen (Demo-Postausgang): die zu diesem
+                 Antrag versendeten E-Mail-Rueckfragen mit Anhang-Links;
+                 die Zeilen laedt der Controller in das detail-Modell
+                 (SentEmails sind eine eigene Entitaet, kein Teil der
+                 Antrags-Komposition). -->
+            <uxap:ObjectPageSubSection title="Gesendete Rückfragen">
+              <uxap:blocks>
+                <VBox>
+                  <Text text="Noch keine Rückfrage zu diesem Antrag gesendet." class="alpMutedText"
+                    visible="{detail>/sentEmailsEmpty}"/>
+                  <Table id="sentEmailsTable" items="{detail>/sentEmails}"
+                    visible="{= !${detail>/sentEmailsEmpty}}">
+                    <columns>
+                      <Column width="11rem"><Text text="Zeitpunkt"/></Column>
+                      <Column width="11rem"><Text text="Absender"/></Column>
+                      <Column><Text text="Empfänger"/></Column>
+                      <Column><Text text="Betreff"/></Column>
+                      <Column width="15rem"><Text text="Anhang"/></Column>
+                    </columns>
+                    <items>
+                      <ColumnListItem>
+                        <cells>
+                          <Text text="{detail>sentAtText}"/>
+                          <Text text="{detail>senderName}"/>
+                          <Text text="{detail>recipients}"/>
+                          <Text text="{detail>subject}"/>
+                          <VBox items="{detail>attachments}">
+                            <items>
+                              <Link text="{detail>fileName}" press=".onAttachmentPress"/>
+                            </items>
+                          </VBox>
+                        </cells>
+                      </ColumnListItem>
+                    </items>
+                  </Table>
+                </VBox>
               </uxap:blocks>
             </uxap:ObjectPageSubSection>
           </uxap:subSections>

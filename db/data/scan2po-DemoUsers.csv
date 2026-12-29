@@ -1,5 +1,5 @@
-userId;userName;role
-USER01;Anna Erfasser;Erfasser
-USER02;Peter Prüfer;Pruefer
-USER03;Laura Freigeber;Freigeber
-USER04;Karl Einkäufer;Einkaeufer
+userId;userName;role;email
+USER01;Anna Erfasser;Erfasser;anna.erfasser@beispiel.ch
+USER02;Peter Prüfer;Pruefer;peter.pruefer@beispiel.ch
+USER03;Laura Freigeber;Freigeber;laura.freigeber@beispiel.ch
+USER04;Karl Einkäufer;Einkaeufer;karl.einkaeufer@beispiel.ch

@@ -4,6 +4,9 @@ const doxMock = require('./mock-dox');
 const poMock = require('./mock-po');
 const mailMock = require('./mock-mail');
 const masterdata = require('./mock-masterdata');
+const recipientsMock = require('./mock-recipients');
+const dossierPdf = require('./pdf-dossier');
+const xlsxExport = require('./xlsx-export');
 
 // --- Demo-Benutzer & Funktionstrennung (Segregation of Duties) ---------------
 // Die App laeuft mit Mocked Auth, es gibt also keine echten SAP-Benutzer.
@@ -80,7 +83,7 @@ function requireRole(req, userId, role, stepLabel) {
 }
 
 module.exports = cds.service.impl(async function () {
-  const { PurchaseRequests, PurchaseRequestItems, EmailInbox, SourceDocuments } = this.entities;
+  const { PurchaseRequests, PurchaseRequestItems, EmailInbox, SourceDocuments, DemoUsers } = this.entities;
 
   // --- Draft-aware Lookup ---------------------------------------------------
   // PurchaseRequests ist @odata.draft.enabled: per POST neu angelegte Saetze
@@ -733,5 +736,173 @@ module.exports = cds.service.impl(async function () {
       await UPDATE(header, requestID).with({ isNew: false });
     }
     return 'OK';
+  });
+
+  // --- E-Mail-Rueckfrage (Demo-Postausgang) --------------------------------
+  // Aus der Freestyle-Detailansicht: Pruefer & Co. stellen eine Rueckfrage
+  // zum Antrag, ohne die App zu verlassen. Kein echter Versand – die Mail
+  // wird im Postausgang (SentEmails) persistiert und ist in der
+  // Detailansicht unter "Gesendete Rückfragen" sichtbar; Anhaenge
+  // (PDF-Dossier / Excel) werden beim Senden echt generiert und mit den
+  // Bytes abgelegt. In Produktion: Versand ueber Mail-Service/Destination.
+
+  // Waehlbare Empfaenger: die vier Demo-Benutzer (Adresse aus der
+  // DemoUsers-Tabelle, Fallback aus dem Namen) + Lieferant des Antrags.
+  const buildRecipientOptions = async (request) => {
+    const options = [];
+    const users = await SELECT.from(DemoUsers).orderBy('userId');
+    for (const u of users) {
+      options.push({
+        recipientKey: u.userId,
+        name: u.userName,
+        email: u.email || recipientsMock.userEmail(u.userId, u.userName),
+      });
+    }
+    options.push({
+      recipientKey: 'SUPPLIER',
+      name: recipientsMock.supplierDisplayName(request.supplierName),
+      email: recipientsMock.supplierEmail(request.supplierName),
+    });
+    return options;
+  };
+
+  // Alles, was Dossier-PDF und Rueckfragen-Text brauchen: Kopf,
+  // Positionen, getroffene Pruefungen (Ausnahmen-Katalog, nur E/W) und
+  // – falls vorhanden – die persistierte Bestellung inkl. RETURN.
+  const loadDossierData = async (requestID) => {
+    const { request, items: itemsEntity } = await findRequest(requestID);
+    if (!request) return null;
+    const items = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
+    const checks = poMock.runChecks(request, items)
+      .filter((l) => l.TYPE === 'E' || l.TYPE === 'W');
+    let po = null;
+    if (request.poNumber) {
+      const db = cds.entities('scan2po');
+      const poRow = await SELECT.one.from(db.PurchaseOrders).where({ request_ID: requestID });
+      if (poRow) {
+        const returnLines = await SELECT.from(db.PurchaseOrderReturnLines)
+          .where({ parent_ID: poRow.ID });
+        po = { ...poRow, returnLines };
+      }
+    }
+    return { request, items, checks, po };
+  };
+
+  const safeFilePart = (request) =>
+    String(request.quoteNumber || request.ID).replace(/[^A-Za-z0-9_-]+/g, '_');
+
+  // Entwurf fuer den Dialog: Betreff + vorbe fuellter Text mit den
+  // Antragsdaten und den getroffenen Fehlern/Warnungen; der Benutzer
+  // ergaenzt seine Frage im Dialog.
+  this.on('prepareInquiry', async (req) => {
+    const { requestID, userId } = req.data;
+    const data = await loadDossierData(requestID);
+    if (!data) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    const { request, checks } = data;
+    const sender = resolveActor(req, userId);
+    const subject = `Rückfrage zu Antrag ${request.quoteNumber || requestID} – ${request.supplierName || ''}`;
+    const lines = [
+      'Guten Tag',
+      '',
+      'ich habe eine Rückfrage zum folgenden Antrag:',
+      '',
+      `Antragsnummer: ${request.quoteNumber || requestID}`,
+      `Lieferant: ${request.supplierName || '–'}`,
+      `Filiale: ${request.plant || ''} – ${request.storeName || ''}`,
+      `Betrag: ${request.currency || 'CHF'} ${dossierPdf.chf(request.totalAmount)}`,
+      `Status: ${dossierPdf.STATUS_TEXT[request.status] || request.status || '–'}`,
+      `Angebotsdatum: ${dossierPdf.fmtDate(request.quoteDate)}`,
+    ];
+    if (checks.length) {
+      lines.push('', 'Bei der Prüfung sind folgende Punkte aufgefallen:');
+      for (const l of checks) {
+        lines.push(`- [${l.TYPE === 'E' ? 'Fehler' : 'Warnung'} ${l.NUMBER}] ${l.MESSAGE}`);
+      }
+    }
+    lines.push('', 'Meine Frage dazu:', '', '');
+    if (sender) lines.push('Mit freundlichen Grüssen', sender.name);
+    return {
+      subject,
+      body: lines.join('\n'),
+      recipients: await buildRecipientOptions(request),
+    };
+  });
+
+  // Senden = validieren, Anhaenge erzeugen, Mail im Postausgang ablegen.
+  // Keine Rollenpruefung (eine Rueckfrage ist kein Workflow-Schritt),
+  // aber der Absender muss ein bekannter Demo-Benutzer sein.
+  this.on('sendInquiry', async (req) => {
+    const { requestID, userId, recipientKeys, subject, body, attachPdf, attachExcel } = req.data;
+    const sender = resolveActor(req, userId);
+    if (!sender) req.reject(403, unknownActorMessage(userId));
+    const data = await loadDossierData(requestID);
+    if (!data) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    const { request } = data;
+    const keys = Array.isArray(recipientKeys) ? recipientKeys : [];
+    if (!keys.length)
+      return req.error(400, 'Bitte mindestens einen Empfänger wählen.');
+    if (!subject || !String(subject).trim())
+      return req.error(400, 'Bitte einen Betreff angeben.');
+    if (!body || !String(body).trim())
+      return req.error(400, 'Die Nachricht darf nicht leer sein.');
+    const options = await buildRecipientOptions(request);
+    const chosen = options.filter((o) => keys.includes(o.recipientKey));
+    if (!chosen.length)
+      return req.error(400, 'Kein gültiger Empfänger gewählt.');
+
+    // Anhaenge echt generieren (gleiche Erzeugung wie der Export-Button).
+    const attachments = [];
+    if (attachPdf) {
+      const buf = await dossierPdf.buildDossierPdf(data);
+      attachments.push({
+        fileName: `Antragsdossier_${safeFilePart(request)}.pdf`,
+        mimeType: 'application/pdf', content: buf,
+      });
+    }
+    if (attachExcel) {
+      const buf = await xlsxExport.buildRequestXlsx(data);
+      attachments.push({
+        fileName: `Antrag_${safeFilePart(request)}.xlsx`,
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        content: buf,
+      });
+    }
+
+    const db = cds.entities('scan2po');
+    const sentId = cds.utils.uuid();
+    await INSERT.into(db.SentEmails).entries({
+      ID: sentId,
+      request_ID: requestID,
+      recipients: chosen.map((o) => `${o.name} <${o.email}>`).join(', '),
+      subject: String(subject).trim(),
+      body: String(body),
+      senderId: sender.id,
+      senderName: sender.name,
+      sentAt: new Date().toISOString(),
+      attachmentNames: attachments.map((a) => a.fileName).join(', ') || null,
+    });
+    for (const a of attachments) {
+      await INSERT.into(db.SentEmailAttachments).entries({
+        ID: cds.utils.uuid(), email_ID: sentId,
+        fileName: a.fileName, mimeType: a.mimeType,
+        fileSize: a.content.length, content: a.content,
+      });
+    }
+    return `E-Mail an ${chosen.length} Empfänger gesendet (Demo-Postausgang)` +
+      (attachments.length ? `, mit ${attachments.length} Anhang/Anhängen.` : '.');
+  });
+
+  // Standalone-Export derselben Dossier-Erzeugung (Button in der
+  // Detailansicht): PDF als Base64, der Browser loest den Download aus.
+  this.on('exportRequestPdf', async (req) => {
+    const { requestID } = req.data;
+    const data = await loadDossierData(requestID);
+    if (!data) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    const buf = await dossierPdf.buildDossierPdf(data);
+    return {
+      fileName: `Antragsdossier_${safeFilePart(data.request)}.pdf`,
+      contentType: 'application/pdf',
+      base64: buf.toString('base64'),
+    };
   });
 });

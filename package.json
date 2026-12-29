@@ -28,7 +28,9 @@
     "@cap-js/hana": "^1.9.2",
     "@sap/cds": "^8",
     "@sap/xssec": "^4.16.0",
-    "express": "^4"
+    "exceljs": "^4.4.0",
+    "express": "^4",
+    "pdfkit": "^0.21.0"
   },
   "description": "Scan-to-PO: PDF hochladen, Felder extrahieren (DOX/Mock), im Fiori-UI prüfen, Bestellung anlegen (Mock gegen API_PURCHASEORDER_PROCESS_SRV)",
   "devDependencies": {

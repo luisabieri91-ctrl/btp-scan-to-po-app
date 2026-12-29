@@ -3,8 +3,21 @@ sap.ui.define([
   "sap/m/MessageToast",
   "sap/m/MessageBox",
   "sap/m/MessageStrip",
+  "sap/m/Dialog",
+  "sap/m/Button",
+  "sap/m/Label",
+  "sap/m/Input",
+  "sap/m/TextArea",
+  "sap/m/MultiComboBox",
+  "sap/m/CheckBox",
+  "sap/m/VBox",
+  "sap/ui/core/Item",
+  "sap/ui/model/Filter",
+  "sap/ui/model/FilterOperator",
+  "sap/ui/model/Sorter",
   "sap/ui/model/json/JSONModel"
-], function (Controller, MessageToast, MessageBox, MessageStrip, JSONModel) {
+], function (Controller, MessageToast, MessageBox, MessageStrip, Dialog, Button, Label,
+  Input, TextArea, MultiComboBox, CheckBox, VBox, Item, Filter, FilterOperator, Sorter, JSONModel) {
   "use strict";
   // Review-Flow mit Funktionstrennung: jede CAP-Action bekommt die ID des
   // aktiven Demo-Benutzers (Session-Modell) als userId; der Server prueft
@@ -64,7 +77,8 @@ sap.ui.define([
       this.getView().setModel(new JSONModel({
         itemsTotalText: "",
         hasDoc: false, docUrl: "", isSample: false, noDoc: false,
-        itemsEditable: false, hasUnsavedItemChanges: false
+        itemsEditable: false, hasUnsavedItemChanges: false,
+        sentEmails: [], sentEmailsEmpty: true
       }), "detail");
       // IDs der per Inline-Editierung geaenderten Positionen (Dirty-
       // Markierung + Speichern-Button), pro Antrag frisch.
@@ -267,6 +281,7 @@ sap.ui.define([
         oSeen.setParameter("requestID", oArgs.ID);
         oSeen.execute().catch(function () { /* Markierung ist Anzeige, kein Blocker */ });
         this._loadDocInfo(oArgs.ID, sPath);
+        this._loadSentEmails(oArgs.ID);
       }
     },
 
@@ -432,6 +447,154 @@ sap.ui.define([
           MessageToast.show("Bestellung " + oResult.poNumber + " angelegt");
         }
         oContext.refresh();
+      }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
+    },
+
+    // --- E-Mail-Rueckfrage (Demo-Postausgang) ------------------------------
+    // Gesendete Rueckfragen zum Antrag laden (eigene Entitaet SentEmails,
+    // Filter auf request_ID, Anhaenge per $expand). Anzeige ueber das
+    // detail-JSON-Modell – gleiche Lade-Technik wie _loadDocInfo
+    // ($$groupId "$direct", damit ein Fehler hier keine Batch-Requests
+    // der View mitreisst).
+    _loadSentEmails: function (sID) {
+      var oDetail = this.getView().getModel("detail");
+      oDetail.setProperty("/sentEmails", []);
+      oDetail.setProperty("/sentEmailsEmpty", true);
+      if (!sID) { return; }
+      var that = this;
+      var oList = this.getView().getModel().bindList("/SentEmails", null,
+        [new Sorter("sentAt", true)],
+        [new Filter("request_ID", FilterOperator.EQ, sID)],
+        { $$groupId: "$direct", $expand: "attachments" });
+      oList.requestContexts(0, 100).then(function (aCtx) {
+        var aRows = aCtx.map(function (oCtx) {
+          var o = oCtx.getObject() || {};
+          return {
+            sentAtText: that.fmtDateTime(o.sentAt),
+            senderName: o.senderName || "",
+            recipients: o.recipients || "",
+            subject: o.subject || "",
+            attachments: (o.attachments || []).map(function (a) {
+              return { ID: a.ID, fileName: a.fileName };
+            })
+          };
+        });
+        oDetail.setProperty("/sentEmails", aRows);
+        oDetail.setProperty("/sentEmailsEmpty", aRows.length === 0);
+      }).catch(function () { /* Liste bleibt leer, kein Blocker */ });
+    },
+
+    // Anhang aus dem Postausgang herunterladen: Media-URL des Service
+    // liefert die beim Senden generierten Original-Bytes.
+    onAttachmentPress: function (oEvent) {
+      var oCtx = oEvent.getSource().getBindingContext("detail");
+      var oAtt = oCtx && oCtx.getObject();
+      if (!oAtt || !oAtt.ID) { return; }
+      window.open("/odata/v4/scan-to-po/SentEmailAttachments(" + oAtt.ID + ")/content", "_blank");
+    },
+
+    // Dialog oeffnen: Der Server liefert Betreff + vorbe fuellten Text
+    // (Antragsdaten + getroffene Pruefungen) und die Empfaengerliste.
+    onEmailInquiry: function () {
+      var oReqCtx = this.getView().getBindingContext();
+      if (!oReqCtx) { MessageBox.error("Kein Antrag geladen."); return; }
+      var that = this;
+      var oAction = this.getView().getModel().bindContext("/prepareInquiry(...)");
+      oAction.setParameter("requestID", oReqCtx.getProperty("ID"));
+      oAction.setParameter("userId", this._userId());
+      oAction.execute().then(function () {
+        var oDraft = {};
+        try { oDraft = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Entwurf optional */ }
+        that._openInquiryDialog(oDraft, oReqCtx.getProperty("ID"));
+      }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
+    },
+
+    _openInquiryDialog: function (oDraft, sRequestID) {
+      var that = this;
+      var oMCB = new MultiComboBox({ width: "100%", placeholder: "Empfänger wählen …" });
+      (oDraft.recipients || []).forEach(function (r) {
+        oMCB.addItem(new Item({ key: r.recipientKey, text: r.name + " <" + r.email + ">" }));
+      });
+      var oSubject = new Input({ value: oDraft.subject || "", width: "100%" });
+      var oBody = new TextArea({ value: oDraft.body || "", rows: 12, width: "100%" });
+      var oChkPdf = new CheckBox({ text: "PDF-Dossier anhängen", selected: true });
+      var oChkExcel = new CheckBox({ text: "Excel-Datei anhängen", selected: false });
+      var oSendBtn = new Button({
+        text: "Senden", icon: "sap-icon://email", type: "Emphasized", enabled: false
+      });
+      var fnValidate = function () {
+        oSendBtn.setEnabled(oMCB.getSelectedKeys().length > 0 &&
+          !!oSubject.getValue().trim() && !!oBody.getValue().trim());
+      };
+      oMCB.attachSelectionChange(fnValidate);
+      oSubject.attachLiveChange(fnValidate);
+      oBody.attachLiveChange(fnValidate);
+
+      var oDialog = new Dialog({
+        title: "E-Mail-Rückfrage",
+        contentWidth: "44rem",
+        content: [new VBox({
+          items: [
+            new Label({ text: "Empfänger" }), oMCB,
+            new Label({ text: "Betreff" }).addStyleClass("sapUiSmallMarginTop"), oSubject,
+            new Label({ text: "Nachricht" }).addStyleClass("sapUiSmallMarginTop"), oBody,
+            new Label({ text: "Anhang" }).addStyleClass("sapUiSmallMarginTop"),
+            new VBox({ items: [oChkPdf, oChkExcel] })
+          ]
+        }).addStyleClass("sapUiSmallMargin")],
+        buttons: [
+          oSendBtn,
+          new Button({ text: "Abbrechen", press: function () { oDialog.close(); } })
+        ],
+        afterClose: function () { oDialog.destroy(); }
+      });
+      oSendBtn.attachPress(function () {
+        var oAction = that.getView().getModel().bindContext("/sendInquiry(...)");
+        oAction.setParameter("requestID", sRequestID);
+        oAction.setParameter("userId", that._userId());
+        oAction.setParameter("recipientKeys", oMCB.getSelectedKeys());
+        oAction.setParameter("subject", oSubject.getValue());
+        oAction.setParameter("body", oBody.getValue());
+        oAction.setParameter("attachPdf", oChkPdf.getSelected());
+        oAction.setParameter("attachExcel", oChkExcel.getSelected());
+        oSendBtn.setEnabled(false);
+        oAction.execute().then(function () {
+          MessageToast.show("E-Mail gesendet (Demo-Postausgang)");
+          oDialog.close();
+          that._loadSentEmails(sRequestID);
+        }).catch(function (e) {
+          oSendBtn.setEnabled(true);
+          MessageBox.error(fnErrorText(e));
+        });
+      });
+      this.getView().addDependent(oDialog);
+      oDialog.open();
+    },
+
+    // Antragsdossier als PDF herunterladen (dieselbe serverseitige
+    // Erzeugung wie der Mail-Anhang; Ergebnis kommt als Base64).
+    onExportPdf: function () {
+      var oReqCtx = this.getView().getBindingContext();
+      if (!oReqCtx) { MessageBox.error("Kein Antrag geladen."); return; }
+      var oAction = this.getView().getModel().bindContext("/exportRequestPdf(...)");
+      oAction.setParameter("requestID", oReqCtx.getProperty("ID"));
+      oAction.execute().then(function () {
+        var oRes = {};
+        try { oRes = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Ergebnis pruefen */ }
+        if (!oRes.base64) { MessageBox.error("Der Server hat kein PDF geliefert."); return; }
+        var sBin = atob(oRes.base64);
+        var aBytes = new Uint8Array(sBin.length);
+        for (var i = 0; i < sBin.length; i++) { aBytes[i] = sBin.charCodeAt(i); }
+        var oBlob = new Blob([aBytes], { type: oRes.contentType || "application/pdf" });
+        var sUrl = URL.createObjectURL(oBlob);
+        var oA = document.createElement("a");
+        oA.href = sUrl;
+        oA.download = oRes.fileName || "Antragsdossier.pdf";
+        document.body.appendChild(oA);
+        oA.click();
+        oA.remove();
+        setTimeout(function () { URL.revokeObjectURL(sUrl); }, 4000);
+        MessageToast.show("PDF-Dossier heruntergeladen");
       }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
     },
 

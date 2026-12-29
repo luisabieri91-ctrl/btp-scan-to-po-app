@@ -21,6 +21,7 @@ entity DemoUsers {
   key userId   : String(10);   // USER01..USER04
       userName : String(80);   // Anzeigename, z. B. "Anna Erfasser"
       role     : String(20);   // Erfasser | Pruefer | Freigeber | Einkaeufer
+      email    : String(120);  // Demo-Adresse (Empfaenger der E-Mail-Rueckfragen)
 }
 
 /** Kopf der Einkaufsanforderung aus einem PDF */
@@ -99,6 +100,44 @@ entity EmailInbox {
   hasQuote            : Boolean;   // false = kein Angebot (z. B. Newsletter), nicht importierbar
   imported            : Boolean;
   importedRequestID   : UUID;
+}
+
+/**
+ * Demo-Postausgang: versendete E-Mail-Rueckfragen aus der Freestyle-
+ * Detailansicht ("E-Mail-Rückfrage"). Kein echter Versand – die Mail
+ * wird hier persistiert (Empfaenger, Betreff, Text, Absender, Zeit),
+ * damit die Detailansicht die "Gesendeten Rückfragen" zum Antrag
+ * anzeigen kann. In Produktion: Versand ueber einen Mail-Service
+ * (z. B. SAP BTP Destination / SMTP), Ablage im DMS.
+ */
+entity SentEmails : cuid, managed {
+  request    : Association to PurchaseRequests;
+  recipients : String(1000);  // Anzeigeform "Name <email>, ..."
+  subject    : String(300);
+  body       : LargeString;
+  senderId   : String(80);    // Demo-Benutzer-ID (USER01..) bzw. BTP-Login
+  senderName : String(120);
+  sentAt     : DateTime;
+  // Dateinamen der Anhaenge (Anzeige in der Liste); die Bytes selbst
+  // liegen in SentEmailAttachments.
+  attachmentNames : String(500);
+  attachments : Composition of many SentEmailAttachments
+                  on attachments.email = $self;
+}
+
+/**
+ * Anhang einer versendeten Rueckfrage (PDF-Dossier und/oder Excel):
+ * wird beim Senden serverseitig echt generiert (pdfkit / exceljs) und
+ * hier mit den Bytes abgelegt; Abruf ueber die Media-URL des Service
+ * (GET /SentEmailAttachments(<ID>)/content) – gleiches Muster wie bei
+ * den Original-Belegen (SourceDocuments).
+ */
+entity SentEmailAttachments : cuid {
+  email     : Association to SentEmails;
+  fileName  : String(200);
+  mimeType  : String(100);
+  fileSize  : Integer;
+  content   : LargeBinary @Core.MediaType: mimeType;
 }
 
 /** Positionen der Anforderung */

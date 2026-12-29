@@ -182,6 +182,68 @@ service ScanToPoService {
   @readonly
   entity EmailInbox as projection on scan2po.EmailInbox;
 
+  /**
+   * Demo-Postausgang: versendete E-Mail-Rueckfragen zum Antrag. Nur
+   * lesend exponiert; geschrieben wird ausschliesslich serverseitig in
+   * der Aktion sendInquiry (kein direkter POST aus dem UI).
+   */
+  @readonly
+  entity SentEmails as projection on scan2po.SentEmails;
+
+  /**
+   * Anhaenge der Rueckfragen (PDF-Dossier / Excel), beim Senden echt
+   * generiert und persistiert. Abruf der Bytes ueber die Media-URL
+   * GET /SentEmailAttachments(<ID>)/content – gleiches Muster wie bei
+   * den Original-Belegen (SourceDocuments).
+   */
+  @readonly
+  entity SentEmailAttachments as projection on scan2po.SentEmailAttachments;
+
+  /** Ein waehlbarer Empfaenger der E-Mail-Rueckfrage. */
+  type InquiryRecipient {
+    recipientKey : String(20);   // USER01..USER04 oder 'SUPPLIER'
+    name         : String(120);
+    email        : String(120);
+  }
+
+  /** Vorbefuellter Entwurf der E-Mail-Rueckfrage (Dialog der Detailansicht). */
+  type InquiryDraft {
+    subject    : String(300);
+    body       : LargeString;
+    recipients : many InquiryRecipient;
+  }
+
+  /** Ergebnis des Standalone-PDF-Exports (Base64, Download im Browser). */
+  type PdfExport {
+    fileName    : String(200);
+    contentType : String(100);
+    base64      : LargeString;
+  }
+
+  /**
+   * E-Mail-Rueckfrage vorbereiten: liefert Betreff + vorbe fuellten
+   * Text (Antragsdaten + getroffene Fehler/Warnungen des Ausnahmen-
+   * Katalogs) und die waehlbaren Empfaenger (vier Demo-Benutzer +
+   * Lieferant des Antrags) fuer den Dialog der Detailansicht.
+   */
+  action prepareInquiry(requestID : UUID, userId : String) returns InquiryDraft;
+
+  /**
+   * E-Mail-Rueckfrage "senden": validiert Empfaenger (mind. einer),
+   * Betreff und Text, erzeugt auf Wunsch die Anhaenge (PDF-Dossier
+   * und/oder Excel, serverseitig echt generiert) und legt die Mail
+   * samt Anhaengen im Demo-Postausgang (SentEmails) ab. Kein echter
+   * Versand – in Produktion Mail-Service/Destination.
+   */
+  action sendInquiry(requestID : UUID, userId : String, recipientKeys : array of String, subject : String, body : LargeString, attachPdf : Boolean, attachExcel : Boolean) returns String;
+
+  /**
+   * Antragsdossier als PDF erzeugen (dieselbe Erzeugung wie der
+   * Mail-Anhang) und als Base64-Ergebnis liefern; die Detailansicht
+   * loest damit den Browser-Download aus ("Als PDF exportieren").
+   */
+  action exportRequestPdf(requestID : UUID) returns PdfExport;
+
   /** Eine Positions-Korrektur der Inline-Editierung (Freestyle-Detail). */
   type ItemCorrection {
     itemID       : UUID;
