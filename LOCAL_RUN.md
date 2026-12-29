@@ -501,6 +501,51 @@ Controller-Änderung):
   Button-Sprache; Säulen-Filter und Detail-Navigation unverändert
   funktionsfähig.
 
+### Inline-Editierung der Positionen (Freestyle-Detail)
+
+Wunsch der Benutzerin: Werte direkt in der Zelle korrigieren statt
+über ein Formular. Eine SmartTable gibt es dafür nicht – sie ist ein
+OData-V2-Control, der Service spricht OData V4. Umsetzung mit dem
+vorhandenen Stack in der Positionen-Tabelle der Freestyle-Detailseite:
+
+- **Wo/was:** Nur im Status **Entwurf** rendern die Spalten **Menge**
+  und **Einzelpreis** als Eingabefelder (der Materialtext war schon
+  vorher ein Feld); alle anderen Status zeigen reinen Text. Geänderte
+  Zeilen werden markiert (Highlight), ein Button **„Änderungen
+  speichern"** in der Positionen-Kopfzeile erscheint nur bei offenen
+  Änderungen. Bis zum Klick geht nichts an den Server (eigene
+  Update-Gruppe `itemChanges` der Tabellen-Bindung).
+- **Speicherweg = Aktion `correctItems`** (ungebunden, Parameter
+  `requestID` + `corrections[]`), nicht Positions-PATCH: Das
+  OData-V4-Modell von UI5 submittet keine Änderungen an
+  Kind-Entitäten eines **aktiven** Draft-Wurzelknotens
+  (`submitBatch` bleibt hängen bzw. „can only be modified via its
+  root entity") – experimentell verifiziert. Die Aktion folgt damit
+  demselben Muster wie alle anderen Mutationen der Freestyle-App.
+- **Server bleibt Autorität:** Der Handler prüft Status (nur
+  Entwurf), Positions-Zugehörigkeit und die **Verpackungseinheit
+  (Regel 221)** mit exakt der Meldung des Fehlerkatalogs, berechnet
+  Positions- und Kopfsummen neu und läuft in einer Transaktion –
+  eine Ablehnung (HTTP 400 mit deutscher Meldung) rollt alles
+  zurück; das UI zeigt die Server-Meldung im Dialog und setzt die
+  Zellen auf den zuletzt gespeicherten Stand zurück.
+- **Direkt-PATCH-Pfad zusätzlich repariert:** Für Kopf-Felder (und
+  generische Positions-PATCHes, z. B. aus der FE-Draft-Welt) trägt
+  der Service jetzt `@odata.draft.bypass` auf `PurchaseRequests`
+  und `PurchaseRequestItems`; vorher lehnte CAP jeden Direkt-PATCH
+  auf aktive Instanzen mit 501 ab. `before/after UPDATE`-Handler
+  rechnen dabei Positionssumme und Kopfsumme serverseitig nach und
+  prüfen ebenfalls die Verpackungseinheit.
+- **Anzeige-Fix inklusive:** Die Mengen-/Preis-Felder sind keine
+  nativen Number-Inputs mehr – diese zeigen gruppierte Werte ab
+  1000 (z. B. `2,000.000`) leer an; Parsen/Formatieren übernimmt der
+  Decimal-Typ der Bindung.
+- **Verifikation:** Headless-Browser (CDP) + API-Checks: Entwurf →
+  Felder editierbar, Speichern aktualisiert Summenzeile und
+  Kopfbetrag (1'312 → 1'602 bei Menge 6→8); Freigegeben → nur Text;
+  Menge 2100 bei Verpackungseinheit 500 → deutscher Fehlerdialog,
+  Werte zurückgesetzt, DB unverändert.
+
 ---
 
 ## 3. Die fünf Beispiele
