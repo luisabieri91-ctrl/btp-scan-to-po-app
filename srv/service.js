@@ -26,13 +26,51 @@ function resolveUser(userId) {
   return u ? { id: userId, name: u.name, role: u.role } : null;
 }
 
+// --- Produktion (BTP): Identitaet aus dem JWT statt Demo-Parameter -----------
+// AUSSCHLIESSLICH im production-Profil aktiv (package.json: cds.requires
+// [production] mit auth kind "xsuaa"). Dort zaehlt nur der eingeloggte
+// BTP-Benutzer: ID = Login (req.user.id), Rolle = die ihm per Role
+// Collection zugeordnete Geschaeftsrolle (Role Templates in
+// xs-security.json: Erfasser/Pruefer/Freigeber/Einkaeufer). Der
+// userId-Parameter der Aktionen ist im production-Profil wirkungslos.
+// Die Vier-Augen-Vergleiche laufen dann ueber die echte Benutzer-ID
+// (uploadedBy/reviewedBy speichern sie wie bisher als String).
+// Lokal (jedes andere Profil) bleibt der Demo-Flow exakt wie bisher:
+// userId-Parameter + DEMO_USERS. Die endgueltige Zuordnung realer
+// Benutzer zu Role Collections passiert im BTP-Cockpit (Account-Tag,
+// siehe LOCAL_RUN.md Abschnitt "BTP-Deployment") und ist hier bewusst
+// NICHT vorgetaeuscht.
+const IS_PRODUCTION = (cds.env.profiles || []).includes('production');
+const BUSINESS_ROLES = ['Erfasser', 'Pruefer', 'Freigeber', 'Einkaeufer'];
+
+function actorFromJwt(req) {
+  const u = req && req.user;
+  if (!u || !u.id || u.id === 'anonymous') return null;
+  let role = null;
+  for (const r of BUSINESS_ROLES) {
+    try { if (u.is(r)) { role = r; break; } } catch { /* Rolle nicht pruefbar -> keine Rolle */ }
+  }
+  if (!role) return null;
+  return { id: String(u.id), name: String(u.id), role };
+}
+
+function resolveActor(req, userId) {
+  return IS_PRODUCTION ? actorFromJwt(req) : resolveUser(userId);
+}
+
+function unknownActorMessage(userId) {
+  return IS_PRODUCTION
+    ? 'Dem BTP-Login ist keine der vier Geschaeftsrollen (Erfasser/Pruefer/Freigeber/Einkaeufer) zugeordnet. Bitte im BTP-Cockpit eine passende Role Collection zuweisen.'
+    : `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`;
+}
+
 // Prueft Benutzer + Rolle. Bei Verletzung: req.reject wirft sofort (anders
 // als req.error, das Fehler nur sammelt und die Ausfuehrung weiterlaufen
 // liesse) – so wird garantiert, dass kein Schritt "aus Versehen" durchlaeuft.
 function requireRole(req, userId, role, stepLabel) {
-  const user = resolveUser(userId);
+  const user = resolveActor(req, userId);
   if (!user) {
-    req.reject(403, `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`);
+    req.reject(403, unknownActorMessage(userId));
   }
   if (user.role !== role) {
     req.reject(403, `Funktionstrennung: Nur ein Benutzer mit der Rolle "${role}" darf den Schritt "${stepLabel}" ausführen. ` +
@@ -425,9 +463,9 @@ module.exports = cds.service.impl(async function () {
   // Antwort enthaelt die komplette BAPI-RETURN-Tabelle (auch im Fehlerfall,
   // Status bleibt dann "Freigegeben").
   const doCreatePurchaseOrder = async (req, requestID, userId) => {
-    const user = resolveUser(userId);
+    const user = resolveActor(req, userId);
     if (!user) {
-      req.reject(403, `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`);
+      req.reject(403, unknownActorMessage(userId));
     }
     const { request, header, items: itemsEntity } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
