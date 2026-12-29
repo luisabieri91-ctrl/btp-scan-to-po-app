@@ -70,6 +70,16 @@ sap.ui.define([
       // Markierung + Speichern-Button), pro Antrag frisch.
       this._dirtyItemIds = new Set();
       this.byId("itemsTable").attachUpdateFinished(this._updateItemsTotal, this);
+      // Bestell-Abschnitt (BAPI_PO_CREATE1): Die Bindings auf die
+      // purchaseOrder-Navigation starten ausgesetzt. Ohne angelegte
+      // Bestellung wuerden die Tabellen sonst GET-Requests auf
+      // .../purchaseOrder/items bzw. .../returnLines absetzen, die der
+      // Server (OData-konform) mit 404 beantwortet – sichtbar als
+      // generischer „Not Found"-Fehlerdialog des V4-Modells, obwohl der
+      // Abschnitt per visible-Binding gar nicht angezeigt wird.
+      // _syncPoBindings gibt die Bindings erst frei, wenn zum Antrag
+      // eine Bestellung existiert (poNumber gesetzt).
+      this._setPoBindingsSuspended(true);
     },
 
     // Summe der Positions-Gesamtpreise fuer die Summenzeile der Tabelle;
@@ -99,6 +109,48 @@ sap.ui.define([
     // den Server – als Aktion correctItems, nicht als Positions-PATCH:
     // Das OData-V4-Modell submittet keine Aenderungen an Kind-Entitaeten
     // eines aktiven Draft-Wurzelknotens (submitBatch bleibt haengen).
+    // Die drei Bindings des Bestell-Abschnitts (Formular-Element-
+    // Bindung auf purchaseOrder, Positionen- und RETURN-Tabelle).
+    _poBindings: function () {
+      if (!this._aPoBindings) {
+        var a = [];
+        var oForm = this.byId("poForm");
+        if (oForm && oForm.getElementBinding()) { a.push(oForm.getElementBinding()); }
+        ["poItemsTable", "poReturnTable"].forEach(function (sId) {
+          var oTable = this.byId(sId);
+          var oBinding = oTable && oTable.getBinding("items");
+          if (oBinding) { a.push(oBinding); }
+        }, this);
+        this._aPoBindings = a;
+      }
+      return this._aPoBindings;
+    },
+
+    _setPoBindingsSuspended: function (bSuspend) {
+      this._poBindings().forEach(function (oBinding) {
+        if (bSuspend && !oBinding.isSuspended()) { oBinding.suspend(); }
+        if (!bSuspend && oBinding.isSuspended()) { oBinding.resume(); }
+      });
+    },
+
+    // Bindings des Bestell-Abschnitts nur freigeben, wenn zum Antrag
+    // eine Bestellung existiert; sonst ausgesetzt lassen (siehe onInit).
+    _syncPoBindings: function () {
+      var oCtx = this.getView().getBindingContext();
+      if (!oCtx) { this._setPoBindingsSuspended(true); return; }
+      var sPo = oCtx.getProperty("poNumber");
+      if (sPo == null && oCtx.requestObject) {
+        // Kontext gesetzt, Daten noch nicht geladen: nach dem Laden
+        // erneut synchronisieren (gleiches Muster wie _syncItemsEditable).
+        var that = this;
+        oCtx.requestObject().then(function () {
+          that._setPoBindingsSuspended(!oCtx.getProperty("poNumber"));
+        }).catch(function () { /* Bindings bleiben ausgesetzt */ });
+        return;
+      }
+      this._setPoBindingsSuspended(!sPo);
+    },
+
     _syncItemsEditable: function () {
       var oCtx = this.getView().getBindingContext();
       var sStatus = oCtx ? oCtx.getProperty("status") : null;
@@ -186,6 +238,10 @@ sap.ui.define([
       var oArgs = oEvent.getParameter("arguments") || {};
       var sPath = "/PurchaseRequests(ID=" + oArgs.ID +
         ",IsActiveEntity=" + (oArgs.IsActiveEntity === "true") + ")";
+      // Vor dem Binden erneut aussetzen: Beim Wechsel von einem Antrag
+      // mit Bestellung zu einem ohne duerfen die Bestell-Bindings nicht
+      // mit dem neuen Kontext feuern, bevor _syncPoBindings sie prueft.
+      this._setPoBindingsSuspended(true);
       this.getView().bindElement(sPath);
       // Inline-Editierung pro Antrag zuruecksetzen und die Editier-
       // barkeit an den Antrags-Status koppeln: Das Change-Event der
@@ -197,8 +253,10 @@ sap.ui.define([
       if (oEB && !oEB._inlineEditHooked) {
         oEB._inlineEditHooked = true;
         oEB.attachChange(this._syncItemsEditable, this);
+        oEB.attachChange(this._syncPoBindings, this);
       }
       this._syncItemsEditable();
+      this._syncPoBindings();
       var oBox = this.byId("bapiMessages");
       if (oBox) { oBox.destroyItems(); }
       // NEU-Markierung loeschen: der Antrag gilt ab dem Oeffnen der

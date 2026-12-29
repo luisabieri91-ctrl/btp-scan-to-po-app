@@ -249,7 +249,7 @@
             <uxap:ObjectPageSubSection>
               <uxap:blocks>
                 <VBox>
-                  <f:SimpleForm editable="false" layout="ResponsiveGridLayout" binding="{purchaseOrder}">
+                  <f:SimpleForm id="poForm" editable="false" layout="ResponsiveGridLayout" binding="{purchaseOrder}">
                     <Label text="Bestellnummer"/><Text text="{poNumber}"/>
                     <Label text="Belegart"/><Text text="{docType}"/>
                     <Label text="Buchungskreis"/><Text text="{compCode}"/>
