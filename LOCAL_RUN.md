@@ -1154,3 +1154,34 @@ CDN-Mirror; Schreib-Tests auf einer DB-Kopie, Seed-DB unverändert –
   werden.
 - Das mta.yaml/AppRouter kennt die Versuchsseite noch nicht (nur
   lokaler `cds serve`-Betrieb verifiziert, kein BTP-Deployment).
+- **Fix (2026-12-29): Weißbildschirm auf dem Mac der Anwenderin.**
+  Ursache: Die Versuchsseite lud UI5 von
+  `https://ui5.sap.com/1.120.0/resources/…`. In der öffentlichen
+  1.120.0-Distribution fehlt die Datei
+  `sap/ui/fl/write/api/FieldExtensibility.js` (HTTP 404); die
+  SmartTable hängt über `sap/ui/mdc/p13n/P13nBuilder` von diesem
+  Modul ab → ModuleError → weiße Seite (per Browser-Konsole auf dem
+  Mac nachgewiesen; der V2-Endpunkt selbst war in Ordnung, das
+  $metadata kam vollständig zurück). Im Sandbox-Test fiel das nicht
+  auf, weil dort von Anfang an die vollständige Version 1.120.54
+  über den lokalen Mirror lief. **Behoben:** Bootstrap der
+  Versuchsseite fest auf
+  `https://ui5.sap.com/1.120.54/resources/sap-ui-core.js` gestellt
+  (nur `app/smarttable-test/webapp/index.html` geändert). Die beiden
+  anderen Apps (Freestyle / Fiori Elements) nutzen kein SmartTable,
+  sind nicht betroffen und bleiben unverändert auf 1.120.0.
+  **Erneut verifiziert** (Headless-Chrome gegen die echten
+  1.120.54-CDN-Inhalte über den lokalen Mirror; Schreib-Tests auf
+  einer DB-Kopie, Seed-DB des echten Projekts unverändert – danach
+  erneut 9 Anträge / CHF 10'527 geprüft): Liste rendert (9 Anträge),
+  Bearbeiten → „Änderungen speichern" → `$batch` (HTTP 202,
+  Changeset-Antwort 200) → geänderte Zahlungsbedingung per API als
+  gespeichert verifiziert; „View Settings"-Dialog (Personalisierung)
+  öffnet und schließt; Excel-Export lädt `Einkaufsanfragen.xlsx`
+  herunter; Filter Status = Entwurf zeigt exakt die 3
+  Entwurfs-Anträge. Kein FieldExtensibility-404, kein ModuleError.
+  (Die weiterhin auftretenden 404er sind vorbekannt und harmlos: die
+  `Component-preload.js`-Probe und die LREP-Flex-Endpunkte
+  `/sap/bc/lrep/flex/…`, ohne die der Start ausdrücklich weiterläuft.)
+  Auf dem Mac nach `git pull` den Server neu starten und die Seite
+  hart neu laden (Cmd+Shift+R).
