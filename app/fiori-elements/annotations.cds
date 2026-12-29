@@ -232,6 +232,37 @@ annotate ScanToPoService.PurchaseRequests with @(
       ID     : 'ItemsTable',
       Label  : 'Positionen',
       Target : 'items/@UI.LineItem'
+    },
+    // Angelegte Bestellung (BAPI_PO_CREATE1): Kopfdaten, Positionen
+    // und RETURN-Tabelle der persistierten Bestellung. Der ganze
+    // Abschnitt wird per @UI.Hidden (Pfad poFacetHidden aus der
+    // Service-Projektion) ausgeblendet, solange keine Bestellung
+    // zum Antrag existiert.
+    {
+      $Type  : 'UI.CollectionFacet',
+      ID     : 'PoSection',
+      Label  : 'Bestellung (BAPI_PO_CREATE1)',
+      ![@UI.Hidden]: poFacetHidden,
+      Facets : [
+        {
+          $Type  : 'UI.ReferenceFacet',
+          ID     : 'PoHeader',
+          Label  : 'Kopfdaten',
+          Target : 'purchaseOrder/@UI.FieldGroup#PoHeader'
+        },
+        {
+          $Type  : 'UI.ReferenceFacet',
+          ID     : 'PoItems',
+          Label  : 'Positionen',
+          Target : 'purchaseOrder/items/@UI.LineItem#PoItems'
+        },
+        {
+          $Type  : 'UI.ReferenceFacet',
+          ID     : 'PoReturn',
+          Label  : 'RETURN (BAPIRET2)',
+          Target : 'purchaseOrder/returnLines/@UI.LineItem#PoReturn'
+        }
+      ]
     }
   ]
 );
@@ -283,5 +314,70 @@ annotate ScanToPoService.PurchaseRequestItems with @(
       Value : confirmed,
       Label : 'Bestätigt'
     }
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Bestellung (BAPI_PO_CREATE1): persistierte Anlage zum Antrag.
+// Kopfdaten als Feldgruppe, Positionen und RETURN-Tabelle als LineItems
+// mit eigenen Qualifiern, damit sie sich von den Antrags-Positionen
+// (Qualifier-los) unterscheiden.
+// ---------------------------------------------------------------------------
+annotate ScanToPoService.PurchaseOrders with {
+  poNumber   @Common.Label: 'Bestellnummer';
+  docType    @Common.Label: 'Belegart';
+  compCode   @Common.Label: 'Buchungskreis';
+  vendor     @Common.Label: 'Lieferant';
+  purchOrg   @Common.Label: 'Einkaufsorganisation';
+  purchGroup @Common.Label: 'Einkäufergruppe';
+  pmnttrms   @Common.Label: 'Zahlungsbedingung';
+  currency   @Common.Label: 'Währung';
+  docDate    @Common.Label: 'Belegdatum';
+};
+
+annotate ScanToPoService.PurchaseOrders with @(
+  UI.FieldGroup #PoHeader: {
+    $Type : 'UI.FieldGroupType',
+    Data  : [
+      { $Type : 'UI.DataField', Value : poNumber },
+      { $Type : 'UI.DataField', Value : docType },
+      { $Type : 'UI.DataField', Value : compCode },
+      { $Type : 'UI.DataField', Value : vendor },
+      { $Type : 'UI.DataField', Value : purchOrg },
+      { $Type : 'UI.DataField', Value : purchGroup },
+      { $Type : 'UI.DataField', Value : pmnttrms },
+      { $Type : 'UI.DataField', Value : currency },
+      { $Type : 'UI.DataField', Value : docDate }
+    ]
+  }
+);
+
+annotate ScanToPoService.PurchaseOrderItems with @(
+  UI.LineItem #PoItems: [
+    { $Type : 'UI.DataField', Value : poItem,       Label : 'Position' },
+    { $Type : 'UI.DataField', Value : material,     Label : 'Material' },
+    { $Type : 'UI.DataField', Value : shortText,    Label : 'Bezeichnung' },
+    { $Type : 'UI.DataField', Value : plant,        Label : 'Werk' },
+    { $Type : 'UI.DataField', Value : stgeLoc,      Label : 'Lagerort' },
+    { $Type : 'UI.DataField', Value : quantity,     Label : 'Menge' },
+    { $Type : 'UI.DataField', Value : orderUnit,    Label : 'ME' },
+    { $Type : 'UI.DataField', Value : netPrice,     Label : 'Nettopreis' },
+    { $Type : 'UI.DataField', Value : taxCode,      Label : 'Steuerkennzeichen' },
+    { $Type : 'UI.DataField', Value : deliveryDate, Label : 'Lieferdatum' }
+  ]
+);
+
+annotate ScanToPoService.PurchaseOrderReturnLines with @(
+  UI.LineItem #PoReturn: [
+    {
+      $Type                     : 'UI.DataField',
+      Value                     : msgType,
+      Label                     : 'Typ',
+      Criticality               : msgTypeCriticality,
+      CriticalityRepresentation : #WithIcon
+    },
+    { $Type : 'UI.DataField', Value : msgId,     Label : 'Klasse' },
+    { $Type : 'UI.DataField', Value : msgNumber, Label : 'Nr.' },
+    { $Type : 'UI.DataField', Value : message,   Label : 'Nachricht' }
   ]
 );
