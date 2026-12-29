@@ -38,6 +38,22 @@
 .alpTableCard .sapMInputWithDescription .sapMInputBaseContentWrapper {
   width: calc(100% - 2.6rem) !important;
 }
+/* Zeilenbild der Grid Table (Abschnitt 16): Die Eingabefelder der
+   SmartTable sind ab Werk 2.25rem hoch und tragen zusaetzlich
+   0.25rem Margin oben und unten (sapMInputBaseHeightMargin) – bei
+   33px Zeilenhoehe ragen sie unten aus ihrer Zeile heraus, jede
+   Zeile wirkt nach unten aufgeblaeht ("Margin unter dem Inhalt").
+   In der Tabelle fallen die Vertikal-Margins weg und die Felder
+   werden auf die Zeilenhoehe begrenzt, damit Feld und Zeile wieder
+   deckungsgleich sitzen und der Text vertikal mittig steht. */
+.alpTableCard .sapUiTableCellInner .sapMInputBase {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  height: 2rem !important;
+}
+.alpTableCard .sapUiTableCellInner .sapMInputBaseContentWrapper {
+  height: 2rem !important;
+}
 
 /* --- Karte (Basis fuer Visual Filter, Filterleiste und Detail-Karten) --- */
 .alpCard {

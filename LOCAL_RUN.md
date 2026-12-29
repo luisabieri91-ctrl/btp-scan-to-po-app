@@ -1485,3 +1485,53 @@ starten, Seite hart neu laden (Cmd+Shift+R) – erst dann sind
 die 17 Anträge und die neuen Spalten sichtbar.
 
 **Rollback-Punkt:** Commit `9e00ce67` (Stand nach Abschnitt 14).
+
+## 16. Fix-Runde 11 (2026-12-29): Zeilenbild der SmartTable – Eingabefelder ragen unten aus der Zeile
+
+**Meldung (echtes Gerät, Screenshot):** In der Liste wirkt jede
+Zeile nach unten aufgebläht – unter dem Inhalt der Zellen steht
+Leerraum, die Zeile „hängt nach unten durch" („der Margin unter
+der Zeile ist zu gross").
+
+**Ursache (per DOM-Messung belegt, Headless-Chrome/CDP):**
+Die Zeilen der Grid Table sind 33 px hoch. Die Eingabefelder der
+SmartTable sind ab Werk aber 2,25 rem = 36 px hoch und tragen
+zusätzlich je 0,25 rem (4 px) Margin oben und unten
+(Klasse `sapMInputBaseHeightMargin`) – ihre Margin-Box ist damit
+44 px hoch. Gemessen an der ersten Datenzeile: Feld-Box
+612,5–648,5 px bei Zeilen-Box 608–641 px, das Feld ragt also
+7,5 px unten aus seiner Zeile heraus in die Folgezeile hinein.
+Auf dem Mac (andere Font-Metriken, ggf. Zoom) treibt dieser
+Überstand die wahrgenommene Zeilenhöhe weiter auseinander –
+sichtbar als Leerraum unter jedem Feld.
+
+**Fix (nur `app/review/webapp/css/style.css`, Abschnitt-16-Block
+direkt nach den Betrag-Breiten aus Abschnitt 15):** Innerhalb der
+Tabellen-Karte (`.alpTableCard`) verlieren die Eingabefelder ihre
+Vertikal-Margins (`margin-top/bottom: 0`) und werden samt
+Content-Wrapper auf 2 rem (32 px) Höhe begrenzt – knapp unter
+der 33-px-Zeile. Nachmessung: Feld-Box 608,5–640,5 px in der
+Zeile 608–641 px (Overflow −0,5 px, d. h. das Feld endet jetzt
+innerhalb der Zeile), Text vertikal mittig, Zeilenhöhe
+unverändert 33 px, Zeilenabstand (Pitch) unverändert 33 px.
+Die Betrag-Breiten aus Abschnitt 15 greifen weiter („1,312.00
+CHF" vollständig sichtbar, im Zoom-Screenshot belegt).
+
+**Verifikation** (Headless-Chrome/CDP, UI5 1.120.54 über lokalen
+CDN-Mirror, Testkopie mit der echten Seed-DB als Kopie; echter
+Seed-Bestand unberührt): Liste rendert mit 17 Zeilen;
+Zellen-Edit Zahlungsbedingung an ANG-2026-1301 per echten
+Tastatur-/Maus-Events auf „RH-FIX-OK" gesetzt, „Änderungen
+speichern" geklickt, V2-API bestätigt den gespeicherten Wert
+(per ID abgefragt). Bekanntes Alt-Verhalten unverändert: Beim
+Speichern nummeriert der Server den Antrag um (…1301 → …1328).
+Vorher-/Nachher-Zoom-Screenshots der Tabelle liegen unter
+`~/workspace/goals/sap/hidden_files/smarttable-rowheight-fix/`
+(`before-table-zoom.png` / `final-table-zoom.png`,
+`before-measure.json` mit der vollen Höhen-Anatomie).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R) – kein DB-Redeploy nötig
+(nur CSS geändert).
+
+**Rollback-Punkt:** Commit `2cebcaa6` (Stand nach Abschnitt 15).
