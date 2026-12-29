@@ -182,6 +182,14 @@ service ScanToPoService {
   @readonly
   entity EmailInbox as projection on scan2po.EmailInbox;
 
+  /** Eine Positions-Korrektur der Inline-Editierung (Freestyle-Detail). */
+  type ItemCorrection {
+    itemID       : UUID;
+    quantity     : Decimal(13, 3);
+    unitPrice    : Decimal(13, 2);
+    materialText : String(120);
+  };
+
   /** Ergebnis eines E-Mail-Imports. */
   type ImportResult {
     requestID : UUID;
@@ -336,6 +344,20 @@ service ScanToPoService {
    * laesst sich der Antrag als geprueft markieren.
    */
   action confirmItem(requestID : UUID, itemID : UUID, userId : String) returns String;
+
+  /**
+   * Inline-Korrektur der Positionen (Menge/Einzelpreis/Materialtext)
+   * aus der Freestyle-Detailseite, nur im Status Entwurf. Laeuft als
+   * Aktion statt als Positions-PATCH, weil das OData-V4-Modell von UI5
+   * Aenderungen an Kind-Entitaeten eines AKTIVEN Draft-Wurzelknotens
+   * nicht submittet (submitBatch bleibt haengen bzw. meldet "can only
+   * be modified via its root entity") – der serverseitige
+   * @odata.draft.bypass allein reicht fuer das Modell nicht. Der
+   * Handler validiert serverseitig (u. a. Verpackungseinheit, Regel
+   * 221) und rechnet Positions- und Kopfsummen neu; eine Ablehnung
+   * rollt die ganze Korrektur zurueck.
+   */
+  action correctItems(requestID : UUID, corrections : array of ItemCorrection) returns String;
 
   /** Status Entwurf -> Geprueft. Nur Rolle Pruefer, Erfasser != Pruefer (Vier-Augen). */
   action markReviewed(requestID : UUID, userId : String) returns String;

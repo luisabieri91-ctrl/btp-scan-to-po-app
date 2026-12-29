@@ -184,6 +184,17 @@ module.exports = cds.service.impl(async function () {
     const last = params[params.length - 1];
     return last && last.ID ? last.ID : null;
   };
+  // Verpackungseinheit (Katalog-Regel 221) als reine Funktion – geteilt
+  // vom PATCH-Pfad (checkItemUpdate) und von der Aktion correctItems.
+  // Liefert die deutsche Fehlermeldung oder null.
+  const packSizeError = (item, qty) => {
+    if (!item || !item.materialNumber || !Number.isFinite(qty)) return null;
+    const mat = masterdata.MATERIALS[item.materialNumber];
+    if (mat && mat.packSize && qty % mat.packSize !== 0) {
+      return `Material ${item.materialNumber} ("${item.materialText}") nur in Verpackungseinheiten zu ${mat.packSize} bestellbar (Menge ${qty})`;
+    }
+    return null;
+  };
   const checkItemUpdate = async (req, itemsEntity) => {
     if (req.data.quantity === undefined && req.data.unitPrice === undefined) return;
     const itemId = itemIdOf(req);
@@ -193,11 +204,9 @@ module.exports = cds.service.impl(async function () {
     if (!current) return;
     const qty = req.data.quantity !== undefined ? Number(req.data.quantity) : Number(current.quantity);
     const price = req.data.unitPrice !== undefined ? Number(req.data.unitPrice) : Number(current.unitPrice);
-    if (req.data.quantity !== undefined && current.materialNumber) {
-      const mat = masterdata.MATERIALS[current.materialNumber];
-      if (mat && mat.packSize && Number.isFinite(qty) && qty % mat.packSize !== 0) {
-        req.reject(400, `Material ${current.materialNumber} ("${current.materialText}") nur in Verpackungseinheiten zu ${mat.packSize} bestellbar (Menge ${qty})`);
-      }
+    if (req.data.quantity !== undefined) {
+      const err = packSizeError(current, qty);
+      if (err) req.reject(400, err);
     }
     if (Number.isFinite(qty) && Number.isFinite(price)) {
       req.data.totalPrice = Math.round(qty * price * 100) / 100;
@@ -438,6 +447,43 @@ module.exports = cds.service.impl(async function () {
     if (!item) return req.error(404, `Position ${itemID} nicht gefunden`);
     await UPDATE(itemsEntity).set({ confirmed: true }).where({ ID: itemID, parent_ID: requestID });
     return 'Bestaetigt';
+  });
+
+  // --- Inline-Korrektur der Positionen (Freestyle-Detail) ------------------
+  // Speichern der Inline-Editierung als Aktion statt Positions-PATCH
+  // (Begruendung im CDS-Kommentar zu correctItems). Der Server bleibt die
+  // Autoritaet: Status-Gate (nur Entwurf), Zugehoerigkeit der Positionen,
+  // Verpackungseinheit (Regel 221, dieselbe Meldung wie im PATCH-Pfad),
+  // Positionssummen und Kopfsumme werden hier neu berechnet. Alle
+  // UPDATEs laufen in der Request-Transaktion – ein req.reject rollt
+  // die gesamte Korrektur zurueck (DB unveraendert).
+  this.on('correctItems', async (req) => {
+    const { requestID, corrections } = req.data;
+    const { request, header, items: itemsEntity } = await findRequest(requestID);
+    if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
+    if (request.status !== 'Entwurf')
+      return req.error(400, `Positionen können nur im Status "Entwurf" korrigiert werden (aktueller Status: ${request.status}).`);
+    const list = Array.isArray(corrections) ? corrections : [];
+    for (const c of list) {
+      const item = await SELECT.one.from(itemsEntity).where({ ID: c.itemID, parent_ID: requestID });
+      if (!item) return req.error(400, `Position ${c.itemID} gehört nicht zu diesem Antrag.`);
+      const qty = c.quantity !== undefined && c.quantity !== null ? Number(c.quantity) : Number(item.quantity);
+      const price = c.unitPrice !== undefined && c.unitPrice !== null ? Number(c.unitPrice) : Number(item.unitPrice);
+      const err = packSizeError(item, qty);
+      if (err) return req.reject(400, err);
+      const patch = {
+        quantity: qty,
+        unitPrice: price,
+        totalPrice: Math.round(qty * price * 100) / 100,
+      };
+      if (c.materialText) patch.materialText = String(c.materialText);
+      await UPDATE(itemsEntity).set(patch).where({ ID: item.ID, parent_ID: requestID });
+    }
+    const rows = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
+    const sum = rows.reduce((s, r) => s + Number(r.totalPrice || 0), 0);
+    const total = Math.round(sum * 100) / 100;
+    await UPDATE(header).set({ totalAmount: total }).where({ ID: requestID });
+    return `Positionen korrigiert – neuer Gesamtbetrag CHF ${total}`;
   });
 
   // --- F7: Validierung + Status -------------------------------------------
