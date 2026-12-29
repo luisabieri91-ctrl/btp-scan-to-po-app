@@ -95,6 +95,55 @@ Die Anlage ist idempotent: ein zweiter Aufruf liefert dieselbe
 Bestellnummer mit einer S-Meldung „bereits angelegt". Die RETURN-Tabelle
 wird im Detail als MessageStrips (E rot, W orange, S grün) angezeigt.
 
+### Vervollständigte BAPI-Daten (Feldliste, Persistenz, Anzeige)
+
+Die Payload entspricht jetzt der vollen Struktur von `BAPI_PO_CREATE1`
+(alle Werte aus Antrag, Positionen und Stammdaten abgeleitet):
+
+- **POHEADER**: COMP_CODE, DOC_TYPE, VENDOR, PURCH_ORG, PUR_GROUP,
+  CURRENCY — plus DOC_DATE (Anlagedatum), LANGU `DE`, PMNTTRMS als
+  **Zahlungsbedingungs-Code** (Mapping des Antragstexts, z. B. „30 Tage
+  netto" → `ZB30`, „… Skonto" → `ZB32`; `paymentTermsCode` in
+  `srv/mock-masterdata.js`) und CREATED_BY (ausführender Benutzer).
+- **POHEADERX / POITEMX**: die X-Strukturen des echten BAPI mit `X` auf
+  allen gesetzten Feldern (ohne X-Flag übernimmt das BAPI nichts).
+- **POITEM**: wie bisher plus TAX_CODE (Steuerkennzeichen aus dem
+  MwSt-Satz der Position: 8.1 % → `A81`, 2.6 % → `A26`, 0 % → `A00`;
+  `taxCodeFor` in `srv/mock-masterdata.js`), ITEM_CAT `0` (Normale
+  Position), ACCTASSCAT leer (Lagermaterial), GR_PRICE = NET_PRICE,
+  PREQ_NAME (Anleger).
+- **POSCHEDULE** (neu): pro Position eine Einteilung
+  { PO_ITEM, SCHED_LINE `0001`, DELIVERY_DATE = Liefertermin des
+  Antrags, QUANTITY }.
+- **RETURN** in voller **BAPIRET2**-Form: TYPE, ID, NUMBER, MESSAGE,
+  LOG_NO, LOG_MSG_NO (fortlaufend), MESSAGE_V1–V4, PARAMETER
+  (`POHEADER` für Kopfprüfungen, `POITEM` für Positionsprüfungen),
+  ROW (0 = Kopf, sonst Positionsnummer 10/20/…) und FIELD. Die
+  Erfolgsmeldung ist die echte Standardmeldung **S / 06 / 311**
+  „Normalbestellung unter der Nummer … angelegt" (Bestellnummer in
+  MESSAGE_V1); das Ergebnis führt zusätzlich EXPURCHASEORDER.
+
+**Persistenz:** Bei erfolgreicher Anlage wird die Bestellung als eigene
+Entität `PurchaseOrders` (Kopffelder als Spalten) mit den
+Kompositionen `PurchaseOrderItems` (Positionen inkl. TAX_CODE und
+Lieferdatum aus der Einteilung) und `PurchaseOrderReturnLines`
+(komplette BAPIRET2-Zeilen) gespeichert — 1:1 zum Antrag verknüpft
+(Navigation `purchaseOrder`), über den Service read-only exponiert.
+Die X-Strukturen werden bewusst nicht gespeichert (reine
+Übertragungs-Flags). Die drei Seed-Bestellungen 4500000101–103 sind
+mit derselben Payload-Form in den Seed-CSVs
+(`db/data/scan2po-PurchaseOrders*.csv`) hinterlegt.
+
+**Anzeige in beiden UIs:** Die Fiori-Elements-Object-Page zeigt einen
+Abschnitt „Bestellung (BAPI_PO_CREATE1)" (Kopfdaten-Facet,
+Positionstabelle inkl. Steuerkennzeichen + Lieferdatum, RETURN-Tabelle
+mit Typ als semantischem Status) — nur sichtbar, wenn eine Bestellung
+existiert (berechnetes Feld `poFacetHidden` + `@UI.Hidden` auf dem
+Facet). Die Freestyle-Detailseite zeigt denselben Abschnitt als
+ObjectPage-Abschnitt mit identischen drei Blöcken. Damit ist die
+angelegte Bestellung jederzeit wieder lesbar, nicht nur im
+Aktions-Ergebnis.
+
 ### Buttons im UI (Button-Map)
 
 Jeder Schritt der Kette ist per Klick ausführbar — keine API-Aufrufe nötig.
@@ -490,8 +539,12 @@ gesammelt; jede E-Zeile verhindert die Anlage.
 | 225 | W | Lebensmittel-Position mit MwSt ≠ 2.6 % | MwSt-Satz prüfen: Lebensmittel 2.6 % erwartet |
 | 898 | E | Gesamtbetrag > CHF 10'000 (Freigabe-Limit) | Überschreitet das Freigabe-Limit — Freigabe durch Leiter Einkauf erforderlich (Kompetenzordnung) |
 
-Erfolgsmeldung: S / BAPI / 001 „Bestellung … erfolgreich angelegt
-(BAPI_PO_CREATE1, Mock)". Idempotenz: S / BAPI / 002.
+Erfolgsmeldung: S / 06 / 311 „Normalbestellung unter der Nummer …
+angelegt" (echte Standardmeldung von BAPI_PO_CREATE1, Nummer in
+MESSAGE_V1). Idempotenz: S / BAPI / 002. Alle RETURN-Zeilen tragen die
+volle BAPIRET2-Form inkl. PARAMETER (`POHEADER`/`POITEM`) und ROW
+(0 = Kopfprüfung, sonst Positionsnummer 10/20/…) — Feldliste und
+Persistenz siehe „Vervollständigte BAPI-Daten" in Abschnitt 2.
 
 ---
 
@@ -622,6 +675,11 @@ sie per `using` hinzu.
   weiterhin (per Query verifiziert) – es fehlt nur die Chart-Lib.
 - **Object Page** mit Kopf-Feldgruppe (Betrag, Filiale, Quelle,
   Angebotsdatum, PO-Nummer, Status) und Positionen als Tabelle.
+- **Abschnitt „Bestellung (BAPI_PO_CREATE1)"** auf der Object Page,
+  sobald eine Bestellung angelegt ist: Kopfdaten der persistierten
+  Bestellung (u. a. Zahlungsbedingung als Code), Positionen inkl.
+  Steuerkennzeichen und Lieferdatum sowie die RETURN-Tabelle
+  (BAPIRET2) — Details in Abschnitt 2, „Vervollständigte BAPI-Daten".
 - **Die drei Workflow-Aktionen** als Buttons in Liste und Object Page:
   „Als geprüft markieren", „Freigeben", „Bestellung anlegen".
 
