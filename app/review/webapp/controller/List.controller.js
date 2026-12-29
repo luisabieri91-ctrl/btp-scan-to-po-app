@@ -107,7 +107,53 @@ sap.ui.define([
         if (!mParams.filters) { mParams.filters = []; }
         mParams.filters.push(new Filter("plant", FilterOperator.EQ, this._sPlantFilter));
       }
+      this._applyColumnWidths();
       this._refreshPlantChart();
+    },
+
+    // Spaltenbreiten der Grid Table (LOCAL_RUN Abschnitt 15): Die
+    // SmartTable-Standardbreiten schnitten die Nummern-Spalten ab
+    // ("10…" statt 100001) und liessen gleichzeitig grosse Luecken
+    // (v. a. in der Lieferanten-Spalte). Hier bekommt jede Spalte
+    // eine Breite nach ihrem laengsten Inhalt: Nummern
+    // (Lieferantennr./Filialnr.) knapp und vollstaendig sichtbar,
+    // Namen so breit wie ihr laengster Wert (die Eingabefelder
+    // teilen sich die Zelle mit einem Value-Help- bzw. Kalender-
+    // Icon, das ist eingerechnet), der Rest nach Textlaenge.
+    // Die Zuordnung laeuft ueber die Sortier-/Filter-Property der
+    // Spalte (von der SmartTable aus den LineItem-Annotationen
+    // gesetzt), nicht ueber die Position – so ueberlebt sie auch
+    // eine Personalisierungs-Sortierung der Spalten.
+    _columnWidths: {
+      quoteNumber: "10rem",     // Antragsnummer "ANG-2026-1301"
+      supplierId: "7.5rem",     // Lieferantennr. "100001"
+      supplierName: "17rem",    // Lieferant ("Druckerei PrintPlus
+                                // AG (Beispiel)" inkl. Icon)
+      plant: "6.5rem",          // Filialnr. "1000"
+      storeName: "15rem",       // Filiale ("Filiale Zürich
+                                // Oerlikon (Beispiel)")
+      totalAmount: "9.5rem",    // Betrag (Zahl + Waehrungskuerzel;
+                                // die Kuerzel-Breite selbst regelt
+                                // eine CSS-Regel in style.css)
+      statusText: "10rem",      // Status ("Bestellung angelegt")
+      sourceType: "6rem",       // Quelle
+      poNumber: "7.5rem",       // PO-Nummer "4500000101"
+      paymentTerms: "13rem",    // Zahlungsbedingung
+      quoteDate: "10rem"        // Angebotsdatum (Datumsfeld inkl.
+                                // Kalender-Icon)
+    },
+
+    _applyColumnWidths: function () {
+      var oTable = this.byId("innerTable");
+      if (!oTable) { return; }
+      var mWidths = this._columnWidths;
+      oTable.getColumns().forEach(function (oCol) {
+        var sProp = oCol.getSortProperty() || oCol.getFilterProperty() || "";
+        var sWidth = mWidths[sProp];
+        if (sWidth && oCol.getWidth() !== sWidth) {
+          oCol.setWidth(sWidth);
+        }
+      });
     },
 
     _refreshTable: function () {
@@ -462,6 +508,9 @@ sap.ui.define([
 
     onAfterRendering: function () {
       var that = this;
+      // Spaltenbreiten auch nach dem Rendering sicher anwenden
+      // (falls die Spalten beim ersten Rebind noch nicht standen)
+      this._applyColumnWidths();
       [["scan2poPhotoInput", "Photo"], ["scan2poPdfInput", "PDF"]].forEach(function (pair) {
         var el = document.getElementById(pair[0]);
         if (el && !el._scan2poBound) {

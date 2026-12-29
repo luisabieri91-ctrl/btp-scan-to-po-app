@@ -1388,3 +1388,100 @@ selbständig; der Fix liegt darum serverseitig an der Navigation.
 
 Commit: auf `main` über `b4280631` (privates Repo), Blob-SHAs gegen
 die lokalen Dateien verifiziert.
+
+## 15. Feedback-Runde zur SmartTable-Liste (2026-12-29)
+
+Anlass: Rückmeldung nach der Sichtprüfung der migrierten Liste
+(Abschnitt 13) – Säulendiagramm zu leer, Spalten zu breit bzw.
+abgeschnitten, horizontales Scrollen umständlich. Drei Korrekturen
+plus ein dabei gefundener Aktions-Fix:
+
+**1) Säulendiagramm „Betrag nach Filiale" – mehr Filialen.**
+Acht neue Demo-Anträge in den Seed-Daten (`db/data`), verteilt auf
+sechs neue Filialen (1100 Zürich Oerlikon, 1200 Genève,
+5000 Basel, 6000 St. Gallen, 7000 Lausanne, 8000 Lugano,
+9000 Aarau) plus je einer in 1000 und 2000; Status gemischt
+(Entwurf / Geprüft / Freigegeben), **keine** neuen Bestellungen.
+Dazu die neuen Werke in `srv/mock-masterdata.js` (mit Budget,
+alle offen ausser dem bekannten 2000 Winterthur) und die
+Listungs-Matrix für die verwendeten Materialien ergänzt, damit
+die 15 Retail-Prüfungen zu den neuen Sätzen konsistent laufen.
+Das Diagramm aggregiert serverseitig über alle Filialen – es
+zeigt jetzt **11 Säulen**. **Neue Seed-Basis: 17 Anträge /
+CHF 19'075** (alt: 9 / 10'527). Positionen: 37 (alt: 21);
+mit Bestellung weiterhin nur die bisherigen 3.
+
+**2) Spaltenbreiten neu verteilt** (`List.controller.js`,
+`_columnWidths` + `_applyColumnWidths`, angewandt bei jedem
+Rebind und nach dem Rendering; Zuordnung über die
+Sortier-/Filter-Eigenschaft der Spalte, nicht über die Position):
+Antragsnummer 10rem, Lieferantennr. 7.5rem, Lieferant 17rem
+(längster Name „Druckerei PrintPlus AG (Beispiel)" passt inkl.
+Wertehilfe-Symbol), Filialnr. 6.5rem, Filiale 15rem,
+Betrag 9.5rem, Status 10rem, Quelle 6rem, PO-Nummer 7.5rem,
+Zahlungsbedingung 13rem, Angebotsdatum 10rem. Vorher waren die
+Grid-Spalten gleichmässig auf die Tabellenbreite verteilt –
+darum „10…" bei den Nummern und die grosse Leere hinter dem
+Lieferantennamen. Zusätzlich in `style.css`: Das Betrag-Feld
+trägt sein Währungskürzel als Input-Description; das Template
+gab ihm starr 20 % der Zelle („C…"). Zwei Regeln geben dem
+Kürzel feste 2.6rem und dem Betrag den Rest
+(`calc(100% - 2.6rem)`). Headless verifiziert: keine abgeschnittenen
+Eingabefelder in Antragsnummer / Lieferantennr. / Lieferant /
+Filialnr. / Filiale / Angebotsdatum, „CHF" vollständig sichtbar.
+
+**3) Horizontales Scrollen: eingefrorene Spalten + sichtbare
+Scrollleiste.** `fixedColumnCount="2"` an der inneren Grid Table
+(Auswahlspalte + Antragsnummer bleiben beim Rechts-Scrollen
+stehen). Damit die untere Scrollleiste nicht mehr unter die
+sichtbare Fensterkante rutscht, trägt die Seite jetzt
+`fitContent="true"` und die Tabellenkarte wächst per
+`FlexItemData` in die Resthöhe (Tabelle füllt die Karte,
+`visibleRowCountMode="Auto"`); das Säulendiagramm ist etwas
+flacher (11rem statt 14rem). Verifiziert bei 1600×900 und
+1280×800: Scrollleiste liegt innerhalb des Fensters
+(bei 800 px Höhe: 782–798 px), Scrollen bis ans Ende möglich
+(scrollLeft = Maximum), Antragsnummer bleibt links sichtbar,
+letzte Spalte (Angebotsdatum) kommt vollständig ins Bild.
+**Bedienhinweis:** Die Grid Table unterstützt kein Ziehen/
+Verschieben des Tabellenkörpers mit der Maus (kein Drag-Pan).
+Horizontal bewegt wird über die untere Scrollleiste (Ziehen
+des Balkens oder Klick in die Leiste), per Trackpad-
+Horizontalwischen oder Shift+Mausrad. (Im Headless-Test lässt
+sich der native Scrollbalken per CDP-Mausereignis nicht ziehen –
+Testumgebungs-Grenze; der Scrollbereich wurde stattdessen bis
+zum Endwert gefahren und per Screenshot belegt.)
+
+**4) Mitgefundener Fix: Bulk-Aktionen wirkungslos.**
+Die drei Aktionen in der Toolbar (Als geprüft markieren /
+Freigeben / Bestellung anlegen) übersprangen **jede** Zeile:
+Die V2-Zeilenobjekte enthalten nur die LineItem-Felder, der
+Roh-`status` fehlte – der Controller prüft aber `status` und
+meldete „übersprungen (Status: undefined)". Abhilfe:
+`requestAtLeastFields="status"` an der SmartTable
+(`List.view.xml`); die Zeilenobjekte tragen den Status jetzt
+wie vorgesehen. Verifiziert: Zeile ANG-2026-0450 (Freigegeben)
+markiert → „Bestellung anlegen" → Dialog „Bestellung
+4500000123 angelegt", API zeigt Status `BestellungAngelegt`
+(nur Testkopie).
+
+**Verifikation** (Headless-Chrome/CDP, UI5 1.120.54 über lokalen
+CDN-Mirror, Testkopie mit frisch deployter Seed-DB; echter
+Seed-Bestand unberührt): Liste 17 Zeilen; 11 Diagramm-Säulen
+(1000: 5'588 / 1100: 700 / 1200: 1'525 / 2000: 460 /
+3000: 3'705 / 4000: 1'234 / 5000: 2'532 / 6000: 960 /
+7000: 1'000 / 8000: 606 / 9000: 765); Säulen-Filter Hin- und
+Rückweg (5000 → 1 Zeile → wieder 17); Zellen-Edit
+Zahlungsbedingung gespeichert (V2-API bestätigt); Zeilen-
+Navigation in die Detailseite mit Positionen; keine
+JS-Exceptions. Bekannte Alt-Verhaltensweisen unverändert:
+Beim Speichern eines Zellen-Edits nummeriert der Server den
+Antrag um (z. B. …1301 → …1328) und setzt die Quelle auf
+„Manuell"; das „NEU"-Badge fehlt in der Grid Table weiterhin.
+
+**Aktualisierung auf dem Mac:** `git pull`, Seed-DB neu
+deployen (`cds deploy --to sqlite:db.sqlite`), Server neu
+starten, Seite hart neu laden (Cmd+Shift+R) – erst dann sind
+die 17 Anträge und die neuen Spalten sichtbar.
+
+**Rollback-Punkt:** Commit `9e00ce67` (Stand nach Abschnitt 14).

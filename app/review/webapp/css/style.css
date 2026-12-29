@@ -11,6 +11,34 @@
   gap: 1rem;
 }
 
+/* --- Hoehenmodell der Liste (LOCAL_RUN Abschnitt 15): Die
+   DynamicPage laeuft mit fitContent, der Inhalt fuellt die
+   Seitenhoehe; die Tabellen-Karte waechst in den Rest, die
+   SmartTable fuellt die Karte. Nur so bleibt die horizontale
+   Scrollleiste der Grid Table immer am unteren Fensterrand
+   sichtbar, statt unterhalb der Falz zu liegen. */
+.alpContent {
+  height: 100%;
+  box-sizing: border-box;
+}
+.alpTableCard {
+  min-height: 0;
+}
+.alpTableCard .sapUiCompSmartTable {
+  height: 100%;
+}
+/* Betrag-Zelle (Abschnitt 15): Das SmartTable-Template rendert den
+   Betrag als Eingabefeld mit dem Waehrungskuerzel als Description
+   ("CHF") und gibt dem Kuerzel starr 20 % der Zellenbreite – zu
+   wenig, es erschien als "C…". Hier bekommt das Kuerzel eine feste
+   Breite, der Betrag den Rest der Zelle. */
+.alpTableCard .sapMInputWithDescription .sapMInputDescriptionWrapper {
+  width: 2.6rem !important;
+}
+.alpTableCard .sapMInputWithDescription .sapMInputBaseContentWrapper {
+  width: calc(100% - 2.6rem) !important;
+}
+
 /* --- Karte (Basis fuer Visual Filter, Filterleiste und Detail-Karten) --- */
 .alpCard {
   background: #ffffff;
@@ -33,7 +61,10 @@
    standen deshalb als schmaler Block links in der breiten Karte,
    der Rest war Leerraum. Die Caps werden fuer dieses Chart
    aufgehoben, die Saeulen verteilen sich per space-around ueber
-   die volle Kartenbreite und die Plothoehe (14rem Control-Hoehe)
+   die volle Kartenbreite und die Plothoehe (11rem Control-Hoehe,
+   in Abschnitt 15 von 14rem reduziert, damit die Seite bei
+   kleinen Fensterhoehen nicht scrollt und die horizontale
+   Scrollleiste der Tabelle im Fenster bleibt)
    laesst auch kleine Saeulen klar lesbar stehen. */
 .alpColumnChart {
   width: 100%;

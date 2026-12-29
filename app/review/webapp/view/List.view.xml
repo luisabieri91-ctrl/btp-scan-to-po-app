@@ -30,7 +30,13 @@
     <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
     <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
 
-    <f:DynamicPage>
+    <!-- fitContent (LOCAL_RUN Abschnitt 15): Der Inhalt fuellt die
+         verfuegbare Seitenhoehe, statt als Ganzes zu scrollen. So
+         sitzt die horizontale Scrollleiste der Tabelle immer am
+         unteren Fensterrand und ist ohne Seitenscrollen erreichbar;
+         die Tabelle selbst bekommt den Rest der Hoehe
+         (visibleRowCountMode="Auto" an der Grid Table). -->
+    <f:DynamicPage fitContent="true">
       <f:title>
         <f:DynamicPageTitle>
           <f:heading>
@@ -82,21 +88,37 @@
                 tooltip="Filial-Filter des Visual Filters zuruecksetzen"/>
             </HBox>
             <VBox class="alpVfBody">
-              <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="14rem"
+              <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="11rem"
                 allowColumnLabels="true" class="alpColumnChart"/>
               <Text id="plantEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
             </VBox>
           </VBox>
 
           <!-- SmartTable (in derselben Karten-Form wie der Visual Filter:
-               einheitlicher Radius + Schatten) -->
+               einheitlicher Radius + Schatten). Die Karte waechst per
+               FlexItemData in die Resthoehe der Seite (fitContent),
+               die SmartTable fuellt die Karte voll aus.
+               requestAtLeastFields="status" (Abschnitt 15): Die
+               Zeilen-Objekte der V2-Bindung enthalten sonst nur die
+               LineItem-Felder – der Roh-Status fehlte, und die drei
+               Bulk-Aktionen des Controllers (Pruefen/Freigeben/
+               Bestellung anlegen) uebersprangen darum jede Zeile
+               ("Status: undefined"). Mit dem Feld in der Anfrage
+               tragen die Zeilen-Objekte den Status wie vorgesehen. -->
           <VBox class="alpCard alpTableCard">
+            <layoutData>
+              <FlexItemData growFactor="1" minHeight="0px"/>
+            </layoutData>
             <smarttable:SmartTable id="smartTable" entitySet="PurchaseRequests"
               smartFilterId="smartFilterBar" tableType="Table" editable="true"
+              requestAtLeastFields="status"
               useVariantManagement="false" useTablePersonalisation="true"
               header="Anträge" showRowCount="true"
               persistencyKey="scan2po.review.Table"
               enableAutoBinding="true" beforeRebindTable=".onBeforeRebindTable">
+              <smarttable:layoutData>
+                <FlexItemData growFactor="1" minHeight="0px"/>
+              </smarttable:layoutData>
               <smarttable:customToolbar>
                 <OverflowToolbar>
                   <Button text="E-Mail-Eingang" icon="sap-icon://inbox" press=".onInboxPress"/>
@@ -132,8 +154,19 @@
               <!-- Eigenes Grid-Table-Exemplar als Inhalt der SmartTable:
                    Mehrfachauswahl fuer die Workflow-Aktionen und eine
                    Navigations-Row-Action (Pfeil) in die Detailansicht.
-                   Die Zeilenbindung setzt die SmartTable selbst. -->
+                   Die Zeilenbindung setzt die SmartTable selbst.
+                   fixedColumnCount=2 (LOCAL_RUN Abschnitt 15): Auswahl-
+                   Spalte (liegt im fixierten Zeilenkopf) plus die ersten
+                   zwei Datenspalten (Antragsnummer, Lieferantennr.)
+                   bleiben beim horizontalen Scrollen sichtbar, damit
+                   man rechts aussen nicht die Orientierung verliert.
+                   visibleRowCountMode="Auto": die Tabelle fuellt die
+                   Resthoehe der Seite (fitContent), ihre horizontale
+                   Scrollleiste bleibt dadurch immer im Fenster.
+                   Die Spaltenbreiten setzt der Controller
+                   (_applyColumnWidths). -->
               <table:Table id="innerTable" selectionMode="MultiToggle"
+                fixedColumnCount="2" visibleRowCountMode="Auto"
                 rowSelectionChange=".onRowSelectionChange" rowActionCount="1">
                 <table:rowActionTemplate>
                   <table:RowAction>
