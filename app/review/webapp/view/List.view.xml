@@ -119,7 +119,7 @@
                 tooltip="Filial-Filter des Visual Filters zuruecksetzen"/>
             </HBox>
             <VBox class="alpVfBody">
-              <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="10rem"
+              <micro:ColumnMicroChart id="plantChart" size="L" width="100%" height="14rem"
                 allowColumnLabels="true" class="alpColumnChart"/>
               <Text id="plantEmpty" text="Keine Daten vorhanden" visible="false" class="alpVfEmpty"/>
             </VBox>

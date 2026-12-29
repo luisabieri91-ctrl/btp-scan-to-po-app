@@ -26,12 +26,39 @@
   margin-bottom: 0.25rem;
 }
 /* Saeulen-Chart (Betrag nach Filiale) in voller Kartenbreite; die
-   festen Werte stehen als displayValue ueber jeder Saeule. */
-.alpVfBody {
-  min-height: 8.5rem;
-}
+   festen Werte stehen als displayValue ueber jeder Saeule.
+   Layout-Korrektur (Fix-Runde 7): Das ColumnMicroChart begrenzt
+   seinen inneren Container (.sapSuiteClMCVerticalAlignmentContainer)
+   ab Werk auf max. 20rem Breite und 5.875rem Hoehe – die Saeulen
+   standen deshalb als schmaler Block links in der breiten Karte,
+   der Rest war Leerraum. Die Caps werden fuer dieses Chart
+   aufgehoben, die Saeulen verteilen sich per space-around ueber
+   die volle Kartenbreite und die Plothoehe (14rem Control-Hoehe)
+   laesst auch kleine Saeulen klar lesbar stehen. */
 .alpColumnChart {
   width: 100%;
+  /* Platz fuer die absolut unter den Saeulen positionierten
+     Filial-Labels des MicroCharts (ragen ~1rem unter die
+     Control-Box hinaus). */
+  margin-bottom: 1.125rem;
+}
+.alpColumnChart .sapSuiteClMCVerticalAlignmentContainer {
+  max-width: none;
+  max-height: none;
+}
+.alpColumnChart .sapSuiteClMCBars {
+  justify-content: space-around;
+}
+.alpColumnChart .sapSuiteClMCBar {
+  /* etwas breitere Saeulen als der Werks-Cap (4rem), damit die
+     Wert-Labels ("CHF 20'868") ohne Ellipse lesbar bleiben */
+  max-width: 5rem;
+}
+.alpColumnChart .sapSuiteClMCInnerBar {
+  /* Sichtbarkeits-Untergrenze: auch eine stark dominierte Filiale
+     bleibt als kurze Saeule erkennbar (Hoehenverhaeltnis und die
+     exakten Wert-Labels bleiben unveraendert). */
+  min-height: 0.25rem;
 }
 /* Aktive Saeule des Visual Filters (Filial-Filter gesetzt):
    Akzent-Rahmen um die ganze Saeule inkl. Wert- und Filial-Label,
