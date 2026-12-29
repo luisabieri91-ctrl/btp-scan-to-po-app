@@ -8,3 +8,4 @@
 // bleibt davon unberuehrt.
 using from './service';
 using from '../app/fiori-elements/annotations';
+using from '../app/analytics/annotations';

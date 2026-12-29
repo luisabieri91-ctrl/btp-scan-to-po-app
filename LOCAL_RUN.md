@@ -1692,3 +1692,117 @@ kein `cds deploy` nötig** (keine neuen Abhängigkeiten, keine
 Tabellenänderung).
 
 **Rollback-Punkt:** Commit `8991c7b4` (Stand nach Abschnitt 17).
+
+## 19. Analytical List Page als drittes Frontend (2026-12-29)
+
+Neues Frontend `app/analytics` (App-ID `scan2po.analytics`): eine
+**Analytical List Page** (Fiori Elements) auf demselben
+`ScanToPoService` — Säulenchart „Betrag pro Filiale" über der
+Antragstabelle, Klick auf eine Säule filtert die Tabelle, dazu ein
+Visual Filter „Betrag pro Status" in der Filterleiste. Kein neues
+Datenmodell, keine Änderung an den bestehenden Apps; die
+Annotationen liegen in `app/analytics/annotations.cds` und werden
+über `srv/index.cds` ins servierte Modell gezogen.
+
+**Öffnen (lokal):** http://localhost:4004/analytics/webapp/index.html
+
+### Aufbau
+
+- `webapp/index.html` — Bootstrap mit **UI5 1.120.54** (Grund unten),
+  Full-Height-CSS wie bei den anderen Standalone-Apps.
+- `webapp/Component.js` — `sap/fe/core/AppComponent`, Manifest „json".
+- `webapp/Component-preload.js` — im selben Bundle-Format wie bei der
+  FE-App erzeugt (Component + eingebettetes manifest.json); bei
+  Manifest-Änderungen neu erzeugen.
+- `webapp/manifest.json` — Ziel `sap.fe.templates.ListReport`
+  (die ALP ist in FE V4 eine List-Report-Variante):
+  - `views.paths[0]`: primary UND secondary zeigen auf
+    `com.sap.vocabularies.UI.v1.PresentationVariant#AlpMain`,
+    `defaultPath: "both"` → Chart oben, Tabelle darunter.
+  - Tabellen-Typ per `controlConfiguration` auf `ResponsiveTable`
+    gesetzt (statt AnalyticalTable — zeigt die 17 Detailzeilen mit
+    denselben Spalten wie der List Report).
+  - `SelectionFields`-Konfiguration: `layout: "CompactVisual"`,
+    `initialLayout: "Visual"` (Filterleiste startet im Chart-Modus)
+    und `filterFields.status.visualFilter.valueList =
+    "com.sap.vocabularies.Common.v1.ValueList#VisualFilter"`.
+
+### Annotationen (alle mit Qualifier, List-Report-App unberührt)
+
+- `Analytics.AggregatedProperty #TotalAmountSum` (Summe über
+  `totalAmount`). OData V4 will für FE-Charts eine **DynamicMeasure**
+  auf eine AggregatedProperty; eine feste Measure funktioniert in
+  den FE-Makros nicht. In CAP-CDS wird der AnnotationPath als String
+  geschrieben (`DynamicMeasures: ['@Analytics.AggregatedProperty#…']`,
+  `DynamicMeasure: '@…'` — die `![@…]`-Form lehnt der Compiler ab).
+- `UI.Chart #ByPlant`: Column, Dimension `plant`, DynamicMeasure
+  `#TotalAmountSum` — dieselbe Auswertung wie das Visual-Filter-Chart
+  der Freestyle-App (dort MicroChart über dieselben Aggregate).
+- `UI.PresentationVariant #AlpMain` mit
+  `Visualizations: ['@UI.Chart#ByPlant']`.
+- Visual Filter: `UI.Chart #ByStatus` (Bar, Dimension `status`) +
+  `UI.PresentationVariant #ByStatus` + qualifizierte Werteliste
+  `Common.ValueList #VisualFilter` auf dem Feld `status`
+  (CollectionPath `PurchaseRequests`,
+  `PresentationVariantQualifier: 'ByStatus'`). Das Balkenchart des
+  Visual Filters zeigt systembedingt nur die Top-3-Statuswerte
+  (Freigegeben/Geprüft/Bestellung angelegt).
+- `Aggregation.ApplySupported` (groupby `plant`/`status`/…,
+  aggregate `totalAmount`) kommt weiterhin aus
+  `app/fiori-elements/annotations.cds` — die Aggregation selbst
+  läuft serverseitig per `$apply` und liefert exakt die Seed-Werte.
+
+### Warum UI5 1.120.54 (und nicht 1.120.0 wie die FE-App)?
+
+Die FE-Makros laden für Charts die Bibliothek **sap.chart**; das
+öffentliche CDN liefert deren Einzeldateien für 1.120.0 nicht aus
+(404 → ModuleError → weiße Seite — der Grund, warum der Donut in
+§9 entfernt wurde). Für 1.120.54 liefert das CDN sap.chart aus
+(per HTTP-Check der Einzeldateien verifiziert: library.js,
+Chart.js, AnalyticalListPage-Component je 200). Die ALP bootet
+deshalb wie die Freestyle-App mit 1.120.54. Hinweis zur Sandbox:
+Über den hiesigen Egress-Proxy ist die 1.120.0-Distribution
+zusätzlich verstümmelt (library-preload.json 404, Modul-Loads per
+ORB blockiert), sodass die unveränderte FE-List-Report-App in
+dieser Sandbox aktuell nicht rendert — mit denselben Dateien unter
+1.120.54 rendert sie fehlerfrei (s. Verifikation), auf dem Mac
+(direktes Internet) ist 1.120.0 nicht betroffen.
+
+### Verifikation (Headless-Chrome/CDP, echter Render, Seed unberührt)
+
+- `$apply`-Query gegen den laufenden Server:
+  `groupby((plant),aggregate(totalAmount with sum as TotalAmountSum))`
+  → 11 Filialen, Werte = Seed-Baseline (1000: 5'588, 1100: 700,
+  1200: 1'525, 2000: 460, 3000: 3'705, 4000: 1'234, 5000: 2'532,
+  6000: 960, 7000: 1'000, 8000: 606, 9000: 765; Summe 19'075).
+- ALP rendert: Säulenchart mit **11 Säulen** (Kategorie-Achse
+  1000…9000, Säulenhöhen proportional zu den Baseline-Werten),
+  Visual Filter „Betrag (Summe) by Status" sichtbar, Tabelle
+  „Anträge (17)". Kein ModuleError (nur bekanntes Standalone-
+  Rauschen: LREP-Flex-404, NewPage-Hinweis,
+  `sap/chart/messages/manifest.json` 404 als i18n-Fallback).
+- **Klick auf die Säule 2000** → Säule wird selektiert, Chart zeigt
+  „Details (1)", Tabelle filtert auf genau 1 Zeile:
+  ANG-2026-1325, Filiale Winterthur, CHF 460.00.
+- Regression: Freestyle-App rendert unverändert (Visual-Filter-
+  Chart mit denselben 11 Werten, 17 Anträge); FE-List-Report-App
+  rendert mit dem erweiterten Modell fehlerfrei (17 Zeilen,
+  „E-Mail senden"-Action vorhanden) — in der Sandbox aus dem oben
+  genannten CDN-Grund über eine Testkopie mit Bootstrap 1.120.54
+  geprüft, Originaldateien unverändert.
+- Screenshots: `~/workspace/goals/sap/hidden_files/fe-alp/`
+  (01 ALP initial, 02 nach Säulen-Klick, 03 FE-List-Report-
+  Regression, 04 Freestyle-Regression).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). **Kein `npm install` und
+kein `cds deploy` nötig** (keine neuen Abhängigkeiten, keine
+Modell-/Tabellenänderung — nur Annotationen + neue App-Dateien).
+
+**Noch offen:** Die App ist (wie `app/smarttable-test`) nicht in
+der `mta.yaml` verdrahtet — BTP-Deployment der ALP wäre ein
+eigener Schritt (neues UI-Modul + Approuter-Ziel).
+
+**Rollback-Punkt:** Commit `3c79c0ae` (Stand nach Abschnitt 18) —
+neue Dateien `app/analytics/**` löschen und die eine `using`-Zeile
+in `srv/index.cds` entfernen genügt.

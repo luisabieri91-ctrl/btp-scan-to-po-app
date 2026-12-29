@@ -1,0 +1,10 @@
+//@ui5-bundle scan2po/analytics/Component-preload.js
+sap.ui.predefine("scan2po/analytics/Component", ["sap/fe/core/AppComponent"], function (AppComponent) {
+  "use strict";
+  return AppComponent.extend("scan2po.analytics.Component", {
+    metadata: { manifest: "json" }
+  });
+});
+sap.ui.require.preload({
+	"scan2po/analytics/manifest.json":"{\"_version\":\"1.58.0\",\"sap.app\":{\"dataSources\":{\"mainService\":{\"settings\":{\"odataVersion\":\"4.0\"},\"type\":\"OData\",\"uri\":\"/odata/v4/scan-to-po/\"}},\"description\":\"Analytical List Page (Fiori Elements) auf demselben CAP-Service: Saeulenchart Betrag pro Filiale + Tabelle, Visual Filter pro Status\",\"id\":\"scan2po.analytics\",\"title\":\"Scan-to-PO (Analyse)\",\"type\":\"application\"},\"sap.ui5\":{\"dependencies\":{\"libs\":{\"sap.fe.templates\":{},\"sap.m\":{},\"sap.ui.core\":{}},\"minUI5Version\":\"1.120.0\"},\"flexEnabled\":false,\"models\":{\"\":{\"dataSource\":\"mainService\",\"preload\":true,\"settings\":{\"autoExpandSelect\":true,\"operationMode\":\"Server\",\"synchronizationMode\":\"None\"}}},\"routing\":{\"routes\":[{\"name\":\"PurchaseRequestsAlp\",\"pattern\":\":?query:\",\"target\":\"PurchaseRequestsAlp\"}],\"targets\":{\"PurchaseRequestsAlp\":{\"id\":\"PurchaseRequestsAlp\",\"name\":\"sap.fe.templates.ListReport\",\"options\":{\"settings\":{\"contextPath\":\"/PurchaseRequests\",\"controlConfiguration\":{\"@com.sap.vocabularies.UI.v1.LineItem\":{\"tableSettings\":{\"selectionMode\":\"None\",\"type\":\"ResponsiveTable\"}},\"@com.sap.vocabularies.UI.v1.SelectionFields\":{\"filterFields\":{\"status\":{\"visualFilter\":{\"valueList\":\"com.sap.vocabularies.Common.v1.ValueList#VisualFilter\"}}},\"initialLayout\":\"Visual\",\"layout\":\"CompactVisual\"}},\"initialLoad\":true,\"variantManagement\":\"Page\",\"views\":{\"paths\":[{\"defaultPath\":\"both\",\"primary\":[{\"annotationPath\":\"com.sap.vocabularies.UI.v1.PresentationVariant#AlpMain\"}],\"secondary\":[{\"annotationPath\":\"com.sap.vocabularies.UI.v1.PresentationVariant#AlpMain\"}]}]}}},\"type\":\"Component\"}}}}}"
+});
