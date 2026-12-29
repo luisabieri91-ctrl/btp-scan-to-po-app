@@ -1,0 +1,30 @@
+<mvc:View controllerName="scan2po.smarttabletest.controller.Main"
+  xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m"
+  xmlns:smarttable="sap.ui.comp.smarttable"
+  xmlns:smartfilterbar="sap.ui.comp.smartfilterbar">
+  <App>
+    <Page title="Scan-to-PO – SmartTable-Versuch">
+      <content>
+        <MessageStrip
+          text="Versuchsseite zum Ausprobieren: Diese Seite zeigt die Einkaufsanfragen über eine SmartTable (Grid Table) gegen den OData-V2-Endpunkt – mit Personalisierung, Filter, Export und Bearbeitung. Sie ist ein Test und ersetzt keine der beiden bestehenden Apps (Freestyle / Fiori Elements)."
+          type="Warning" showIcon="true" class="sapUiSmallMargin" />
+        <smartfilterbar:SmartFilterBar id="smartFilterBar" entitySet="PurchaseRequests"
+          persistencyKey="scan2po.smarttabletest.FilterBar" />
+        <smarttable:SmartTable id="smartTable" entitySet="PurchaseRequests"
+          smartFilterId="smartFilterBar" tableType="Table" editable="true"
+          useVariantManagement="false" useTablePersonalisation="true"
+          header="Einkaufsanfragen" showRowCount="true"
+          persistencyKey="scan2po.smarttabletest.Table"
+          enableAutoBinding="true">
+          <smarttable:customToolbar>
+            <OverflowToolbar>
+              <ToolbarSpacer />
+              <Button text="Änderungen speichern" type="Emphasized" press="onSave" />
+              <Button text="Änderungen verwerfen" press="onReset" />
+            </OverflowToolbar>
+          </smarttable:customToolbar>
+        </smarttable:SmartTable>
+      </content>
+    </Page>
+  </App>
+</mvc:View>

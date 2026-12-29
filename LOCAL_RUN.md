@@ -1057,3 +1057,100 @@ Chrome nicht direkt durchlässt):
 
 Commit: `418e1c15` auf `main` (privates Repo), Blob-SHAs gegen lokale
 Dateien verifiziert.
+
+## 12. Versuch: SmartTable-Seite gegen OData V2 (2026-12-29)
+
+**Ziel:** Unabhängige Versuchsseite, um SmartTable (Grid Table) an diesem
+Projekt auszuprobieren – ohne die beiden bestehenden Frontends
+(Freestyle / Fiori Elements) anzufassen. Entscheidung über eine
+mögliche Vollmigration erst nach diesem Versuch.
+
+**Umsetzung:**
+- **V2-Adapter:** `@cap-js-community/odata-v2-adapter` (v1.16.4) als
+  cds-Plugin installiert – keine weitere Konfiguration nötig, keine
+  Änderung an `srv/`. Derselbe Service ist damit zusätzlich unter
+  **`/odata/v2/scan-to-po`** erreichbar (V4 bleibt
+  `/odata/v4/scan-to-po`). Das V2-$metadata ist echtes V2-EDMX, die
+  UI-Annotationen der FE-App werden vom Adapter mit konvertiert.
+- **Versuchsseite:** neues, eigenständiges UI5-App-Verzeichnis
+  `app/smarttable-test/webapp/` (Namespace `scan2po.smarttabletest`),
+  OData-Modell zeigt auf den V2-Endpunkt. Seite: Warnhinweis-Banner
+  („Versuchsseite zum Ausprobieren …"), SmartFilterBar +
+  `sap.ui.comp.smarttable.SmartTable` mit `tableType="Table"`
+  (sap.ui.table.Table) und `editable="true"`, dazu Buttons
+  „Änderungen speichern" (`submitChanges()`) und „Änderungen
+  verwerfen" (`resetChanges()`) in der Custom-Toolbar.
+- **Lokale Annotationen** (`webapp/annotations/annotations.xml`, nur
+  für diese App per Manifest verdrahtet): eigenes `UI.LineItem`
+  (Antragsnummer, Lieferant, Filiale, Betrag, Status, Angebotsdatum,
+  Lieferdatum, Zahlungsbedingung, Bestellnummer), `UI.SelectionFields`
+  (Lieferant, Status, Filiale/Werk, Angebotsdatum) und `UI.HeaderInfo`.
+  **Versuchsergebnis Annotationen:** Terme müssen voll qualifiziert
+  geschrieben werden (`com.sap.vocabularies.UI.v1.LineItem`). Die
+  sonst übliche Schreibweise mit `edmx:Reference` + Alias
+  (`UI.LineItem`) wird vom Annotation-Parser des V2-Modells still
+  verworfen (Datei wird geladen, aber nicht angewendet) – per
+  Marker-Annotation verifiziert. Mit voll qualifizierten Termen
+  überlagern die lokalen Annotationen die des Dienstes wie erwartet.
+
+**Verifikation** (Headless-Chrome/CDP, UI5 1.120.54 über lokalen
+CDN-Mirror; Schreib-Tests auf einer DB-Kopie, Seed-DB unverändert –
+9 Anträge / CHF 10'527 danach erneut geprüft):
+- **V4-Regression:** Liste (9 / 10'527), Detail-`$expand`, Aktion
+  `createPurchaseOrder` (auf der Kopie ausgeführt: PO 4500000123
+  angelegt) – alles wie vor dem Adapter.
+- **Lesen/Anzeige:** SmartTable rendert alle 9 Anträge mit den
+  lokalen Annotationen; alle Zellen sind Eingabefelder
+  (Grid-Edit-Modus), Datumsfelder mit Datepicker.
+- **Bearbeiten funktioniert:** In der Seite einen Wert geändert
+  (Zahlungsbedingung von Antrag …001), „Änderungen speichern" geklickt
+  → `$batch`-Changeset mit `MERGE
+  PurchaseRequests(ID=guid'…',IsActiveEntity=true)` → Wert per API
+  als gespeichert verifiziert. Grundlage ist das direkte PATCH/MERGE
+  auf **aktive** Instanzen, das der Service per `@odata.draft.bypass`
+  erlaubt – es wird **kein Draft durchlaufen** (keine
+  Draft-Isolation, keine Aktivierung; Änderungen sind sofort aktiv).
+- **Personalisierung:** „View Settings"-Dialog mit Columns (9/36),
+  Sort und Filter – Spalten ein-/ausblendbar wie erwartet.
+- **Filter:** SmartFilterBar (eigene SelectionFields) – Test
+  Status = Entwurf liefert exakt die 3 Entwurfs-Anträge.
+- **Export:** Excel-Export lädt `Einkaufsanfragen.xlsx` mit den
+  echten Daten herunter (Inhalt geprüft).
+- **Draft-Verhalten über V2 (per API verifiziert, Default-Optionen,
+  `fixDraftRequests=false`):** Die Function Imports
+  `PurchaseRequests_draftEdit` / `_draftPrepare` / `_draftActivate`
+  funktionieren (Schlüssel als Query-Parameter übergeben; Schlüssel
+  im JSON-Body → 400). Ablauf draftEdit → PATCH auf Draft →
+  draftActivate schreibt korrekt in die aktive Instanz zurück und
+  löscht den Draft. **Drafts erscheinen nicht in Listen-Reads**
+  (Collection liefert nur die 9 aktiven Instanzen) – die SmartTable
+  zeigt also nie Draft-Zeilen; ein parallel in der FE-App offener
+  Draft ist hier unsichtbar (und umgekehrt würden Direktänderungen
+  hier einen offenen FE-Draft nicht sehen).
+
+**Öffnen (lokal, nach `npm start`):**
+- Versuchsseite: http://localhost:4004/smarttable-test/webapp/index.html
+- V2-Endpunkt: http://localhost:4004/odata/v2/scan-to-po
+  (V2-$metadata: http://localhost:4004/odata/v2/scan-to-po/$metadata)
+
+**Fazit / offene Punkte für eine Vollmigration:**
+- SmartTable + Grid + V2-Adapter ist an diesem Service grundsätzlich
+  lauffähig – inkl. Inline-Edit, Personalisierung, Filter und Export.
+- Die Bearbeitung umgeht bewusst den Draft-Fluss (Direktänderung auf
+  aktiven Instanzen per Draft-Bypass). Wer Draft-Isolation mit
+  Aktivierung braucht, muss den FE-Weg (V4) nehmen oder den
+  Draft-Ablauf über die V2-Function-Imports selbst verdrahten –
+  SmartTable allein macht das nicht.
+- Status wird als Rohcode angezeigt/editiert (`Geprueft` statt
+  `Geprüft`, weil `statusText` ein berechnetes, nicht editierbares
+  Feld ist).
+- Grid Table ist eine Desktop-Tabelle (keine responsive/m.Table-
+  Variante in dieser Konfiguration); die Freestyle-App bleibt für
+  Mobilgeräte die bessere Wahl.
+- Gebundene Aktionen (Prüfen/Freigeben/Bestellung anlegen) erscheinen
+  mit den Server-Annotationen als Tabellen-Spalten; mit den lokalen
+  Annotationen der Versuchsseite sind sie ausgeblendet – für eine
+  Vollmigration müssten sie als Buttons/Aktionen neu verdrahtet
+  werden.
+- Das mta.yaml/AppRouter kennt die Versuchsseite noch nicht (nur
+  lokaler `cds serve`-Betrieb verifiziert, kein BTP-Deployment).
