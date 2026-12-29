@@ -2099,3 +2099,91 @@ Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
 **Rollback-Punkt:** Commit `f23aed12` (Stand nach Abschnitt 23) —
 `app/review/webapp/controller/List.controller.js` von dort
 zurückholen genügt.
+
+## 25. ALP angereichert: drei Visual Filter als Analyse-Perspektiven (2026-12-29)
+
+**Anlass:** Vorgabe der Anwenderin (18:02 Uhr): Die drei Frontends
+haben je eine Rolle – FE List Report + Object Page = Transaktion,
+Freestyle = nicht-standardisierte Interaktion, ALP = Management-/
+Controlling-Übersicht. Die ALP soll deshalb mehrere Aggregations-
+Perspektiven und Summen zeigen, nicht nur ein Säulendiagramm.
+
+**Gewählter Weg (kanonisches ALP-Muster):** Zusätzliche Visual
+Filter in der Filterleiste. Die ALP zeigt jetzt drei Mini-Charts
+mit Summen (jeweils Top-Werte, K CHF) neben dem Haupt-Chart:
+- „Betrag (Summe) by Lieferant" (Balken, neu): Retail Bedarf AG 9,
+  Reinigung Sauber AG 4, Druckerei PrintPlus AG 2 (K CHF)
+- „Betrag (Summe) by Status" (Balken, Bestand aus §19):
+  Freigegeben 7, Geprüft 4, Bestellung angelegt 4 (K CHF)
+- „Betrag (Summe) by Quelle" (Balken, neu): PDF 11, Email 5,
+  Photo 2 (K CHF)
+Haupt-Chart „Betrag pro Filiale" (11 Filialen) und die Tabelle
+„Anträge (17)" darunter bleiben unverändert; Gesamtsumme der
+Seed-Daten CHF 19'075 (Summe jeder Visual-Filter-Achse).
+Klick auf einen Visual-Filter-Balken + „Go" filtert Haupt-Chart
+und Tabelle; Klick auf eine Säule des Haupt-Charts filtert die
+Tabelle sofort (§19-Verhalten).
+
+**Geänderte Dateien** (nur ALP):
+- `app/analytics/annotations.cds` – neue Charts
+  `UI.Chart #BySupplierFilter` (#Bar, Dimension supplierName) und
+  `UI.Chart #BySourceFilter` (#Bar, Dimension sourceType) mit
+  PresentationVariants `#BySupplierFilter` / `#BySourceFilter`
+  sowie qualifizierte `Common.ValueList #VisualFilter` auf
+  `supplierName` und `sourceType` (CollectionPath PurchaseRequests,
+  PresentationVariantQualifier je Chart). Bestehender Status-
+  Visual-Filter unverändert. (Die PresentationVariant #AlpMain
+  trägt zusätzlich Text „Filiale" und '@UI.LineItem' in den
+  Visualizations – aus den View-Experimenten übernommen, per
+  Render verifiziert ohne Verhaltensänderung.)
+- `app/analytics/webapp/manifest.json` – unter
+  `SelectionFields.filterFields` zusätzlich `supplierName` und
+  `sourceType` mit demselben visualFilter-Eintrag wie `status`.
+- `app/analytics/webapp/Component-preload.js` – neu erzeugt.
+
+**Verworfene Wege (empirisch, nicht wiederholen):**
+1. Mehrere View-Tabs über `views.paths` mit `{key, annotationPath}`
+   (List-Report-Multi-View): Die Charts rendern pro Tab (Status-,
+   Lieferanten-, Quelle-Säulen und Donut, Werte korrekt), aber die
+   Tabelle verschwindet vollständig (kein Tabellen-Building-Block
+   in diesen Views) und eine Säulen-Selektion filtert die anderen
+   Views nicht mit → Rückschritt gegenüber §19, verworfen.
+2. Mehrere primary/secondary-Einträge (ALP-Hybridform) in
+   `views.paths`: App bricht ab („Error while processing building
+   block FilterBar – Trailing text was found in the XML").
+3. Donut als Visual-Filter-Chart: FE meldet „Chart type is not
+   supported for visual filters. Use a line chart or a bar chart."
+   → Quelle-Visual-Filter deshalb als Balken wie die anderen.
+4. KPI-Tags (`UI.KPI` + `UI.DataPoint` auf die AggregatedProperty
+   + SelectionVariant): rendern in diesem Standalone-Setup
+   (UI5 1.120.54, ohne Launchpad) nicht – in einer Wegwerf-Kopie
+   getestet, sauber verworfen statt erzwungen. Die Summen stehen
+   stattdessen in den drei Visual Filtern.
+
+**Verifikation (Headless-Echtrender, Port 4006):**
+- Start: 3 Visual Filter mit den oben genannten Werten (gegen die
+  Seed-Baseline geprüft: Lieferant 9'054/3'925/2'175, Status
+  6'873/4'371/3'929, Quelle 11'229/5'436/2'410 – Anzeige gerundet
+  in K CHF), Haupt-Chart 11 Säulen mit korrekten Höhenverhält-
+  nissen, Tabelle „Anträge (17)", keine ModuleErrors.
+- Säule Filiale 2000 geklickt → Tabelle „Anträge (1)",
+  ANG-2026-1325 (Winterthur, CHF 460).
+- Visual Filter Lieferant „Retail Bedarf AG" + Go → „Anträge (5)".
+- Visual Filter Quelle „PDF" + Go → „Anträge (8)".
+- Visual Filter Status „Freigegeben" + Go → „Anträge (4)"
+  (Regressionstest des Bestands-Filters).
+- Regression FE-List-Report (Testkopie, Port 4007): 17 Zeilen,
+  Filterfelder Lieferant/Status vorhanden, keine Fehler – die
+  neuen qualifizierten Wertelisten der ALP stören die eigenen
+  Suchhilfen der List-Report-App nicht.
+- Screenshots: `~/workspace/goals/sap/hidden_files/alp-enrich/`
+  (01 drei Visual Filter, 02 Klick Filiale 2000, 03 Klick
+  Lieferant-Visual-Filter, 04 Klick Quelle-Visual-Filter,
+  05 List-Report-Regression).
+
+**Aktualisierung auf dem Mac:** `git pull`, Server neu starten,
+Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
+`cds deploy` (nur Annotationen und Manifest geändert).
+
+**Rollback-Punkt:** Commit `e6080e17` (Stand nach Abschnitt 24) —
+die drei ALP-Dateien von dort zurückholen genügt.

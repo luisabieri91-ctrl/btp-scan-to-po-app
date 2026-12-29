@@ -5,7 +5,11 @@ using ScanToPoService from '../../srv/service';
  * Haupt-Chart = Saeulen "Betrag pro Filiale" (plant / Summe totalAmount,
  * gleiche Auswertung wie das Visual-Filter-Chart der Freestyle-App),
  * darunter die Antrags-Tabelle; Klick auf eine Saeule filtert die
- * Tabelle. Dazu ein Visual Filter "Betrag pro Status" in der Filterleiste.
+ * Tabelle. Dazu drei Visual Filter in der Filterleiste: "Betrag pro
+ * Status", "Betrag pro Lieferant" und "Betrag pro Quelle" (§23) –
+ * die ALP ist die Controlling-Übersicht: mehrere Aggregations-
+ * Perspektiven mit Summen, Klick auf jeden Visual Filter und jede
+ * Säule filtert Haupt-Chart und Tabelle gemeinsam.
  *
  * Alle Annotationen hier tragen Qualifier, damit sie die (qualifier-losen)
  * Annotationen der List-Report-App in app/fiori-elements/annotations.cds
@@ -57,7 +61,8 @@ annotate ScanToPoService.PurchaseRequests with @(
   // Tabelle zieht ihre Spalten aus dem qualifier-losen @UI.LineItem).
   UI.PresentationVariant #AlpMain: {
     $Type         : 'UI.PresentationVariantType',
-    Visualizations: ['@UI.Chart#ByPlant']
+    Text          : 'Filiale',
+    Visualizations: ['@UI.Chart#ByPlant', '@UI.LineItem']
   },
 
   // Visual Filter: Balken pro Status (Dimension = Filterfeld status)
@@ -81,6 +86,72 @@ annotate ScanToPoService.PurchaseRequests with @(
   UI.PresentationVariant #ByStatus: {
     $Type         : 'UI.PresentationVariantType',
     Visualizations: ['@UI.Chart#ByStatus']
+  },
+
+  // ------------------------------------------------------------------
+  // Weitere Analyse-Perspektiven als VISUAL FILTER in der Filterleiste
+  // (§23): Die ALP ist die Controlling-/Übersichtsebene. Mehrere Views
+  // (Tabs) über Manifest-views.paths unterstützt die ALP-Variante des
+  // List Report in UI5 1.120 nicht ohne Verlust der Tabelle – der
+  // kanonische ALP-Weg für weitere Perspektiven sind zusätzliche
+  // Visual Filter: je ein Mini-Chart mit Summen pro Dimension, Klick
+  // auf einen Balken/ ein Segment filtert Haupt-Chart UND Tabelle
+  // (gleiches Verhalten wie der Status-Visual-Filter aus §19).
+  // ------------------------------------------------------------------
+
+  // Visual Filter "Lieferant": Balken-Chart in der Filterleiste
+  // (parallel zum Status-Visual-Filter) – Balken anklicken filtert die
+  // ganze Seite auf diesen Lieferanten. Zeigt die Top-Lieferanten nach
+  // Betrag (Spitzenreiter Retail Bedarf AG mit CHF 9'054).
+  UI.Chart #BySupplierFilter: {
+    $Type              : 'UI.ChartDefinitionType',
+    Title              : 'Betrag pro Lieferant',
+    ChartType          : #Bar,
+    Dimensions         : [supplierName],
+    DimensionAttributes: [{
+      $Type    : 'UI.ChartDimensionAttributeType',
+      Dimension: supplierName,
+      Role     : #Category
+    }],
+    DynamicMeasures    : ['@Analytics.AggregatedProperty#TotalAmountSum'],
+    MeasureAttributes  : [{
+      $Type         : 'UI.ChartMeasureAttributeType',
+      DynamicMeasure: '@Analytics.AggregatedProperty#TotalAmountSum',
+      Role          : #Axis1
+    }]
+  },
+  UI.PresentationVariant #BySupplierFilter: {
+    $Type         : 'UI.PresentationVariantType',
+    Visualizations: ['@UI.Chart#BySupplierFilter']
+  },
+
+  // Visual Filter "Quelle": Balken Betrag pro Eingangskanal
+  // (PDF CHF 11'229 / Email CHF 5'436 / Photo CHF 2'410) – Balken
+  // anklicken filtert die ganze Seite auf diesen Kanal.
+  // Hinweis: Donut ist als Visual-Filter-Chart NICHT erlaubt (FE
+  // meldet "Chart type is not supported for visual filters. Use a
+  // line chart or a bar chart.") – deshalb hier #Bar wie bei den
+  // anderen beiden Visual Filtern.
+  UI.Chart #BySourceFilter: {
+    $Type              : 'UI.ChartDefinitionType',
+    Title              : 'Betrag pro Quelle',
+    ChartType          : #Bar,
+    Dimensions         : [sourceType],
+    DimensionAttributes: [{
+      $Type    : 'UI.ChartDimensionAttributeType',
+      Dimension: sourceType,
+      Role     : #Category
+    }],
+    DynamicMeasures    : ['@Analytics.AggregatedProperty#TotalAmountSum'],
+    MeasureAttributes  : [{
+      $Type         : 'UI.ChartMeasureAttributeType',
+      DynamicMeasure: '@Analytics.AggregatedProperty#TotalAmountSum',
+      Role          : #Axis1
+    }]
+  },
+  UI.PresentationVariant #BySourceFilter: {
+    $Type         : 'UI.PresentationVariantType',
+    Visualizations: ['@UI.Chart#BySourceFilter']
   }
 );
 
@@ -98,5 +169,34 @@ annotate ScanToPoService.PurchaseRequests with {
       LocalDataProperty: status,
       ValueListProperty: 'status'
     }]
+  };
+
+  // Visual Filter "Lieferant": qualifizierte Werteliste auf demselben
+  // Filterfeld; Qualifier #VisualFilter, PV-Qualifier BySupplierFilter.
+  // ACHTUNG: Die List-Report-App nutzt fuer supplierName ihre eigene,
+  // qualifier-lose Werteliste – diese hier ist nur in der ALP aktiv
+  // (Manifest filterFields der ALP zeigt auf #VisualFilter).
+  supplierName @Common.ValueList #VisualFilter: {
+    $Type                       : 'Common.ValueListType',
+    CollectionPath              : 'PurchaseRequests',
+    PresentationVariantQualifier: 'BySupplierFilter',
+    Parameters                  : [{
+      $Type            : 'Common.ValueListParameterInOut',
+      LocalDataProperty: supplierName,
+      ValueListProperty: 'supplierName'
+    }]
+  };
+
+  // Visual Filter "Quelle": PV-Qualifier BySourceFilter (Balken oben).
+  sourceType @Common.ValueList #VisualFilter: {
+    $Type                       : 'Common.ValueListType',
+    CollectionPath              : 'PurchaseRequests',
+    PresentationVariantQualifier: 'BySourceFilter',
+    Parameters                  : [{
+      $Type            : 'Common.ValueListParameterInOut',
+      LocalDataProperty: sourceType,
+      ValueListProperty: 'sourceType'
+    }]
   }
 };
+
