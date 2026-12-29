@@ -1838,3 +1838,35 @@ Seite hart neu laden (Cmd+Shift+R). Kein `npm install`, kein
 `cds deploy` (nur eine CSS-Datei).
 
 **Rollback-Punkt:** Commit `f9c06c29` (Stand nach Abschnitt 19).
+
+## 21. SmartTable-Versuchsseite entfernt (2026-12-29)
+
+Auf ausdrückliche Entscheidung der Nutzerin (2026-12-29) wurde die
+SmartTable-Versuchsseite `app/smarttable-test/` (Namespace
+`scan2po.smarttabletest`, siehe Abschnitt 12) vollständig gelöscht.
+Sie diente nur als Technik-Versuch; die Freestyle-App (`app/review`)
+nutzt die SmartTable inzwischen regulär, die Versuchsseite wird
+nicht mehr gebraucht.
+
+**Gelöscht (6 Dateien):** `app/smarttable-test/webapp/` mit
+`index.html`, `Component.js`, `manifest.json`,
+`view/Main.view.xml`, `controller/Main.controller.js`,
+`annotations/annotations.xml`.
+
+**Referenz-Prüfung:** Im gesamten Repo (ohne `node_modules`) gibt es
+keine Verweise mehr auf `smarttable-test` / `smarttabletest` —
+`package.json` (kein Mount nötig, CAP liefert `app/`-Ordner statisch
+aus), `srv/index.cds` (lädt nur fiori-elements- und
+analytics-Annotierungen), `mta.yaml` (enthielt die Versuchsseite nie)
+und der Server-Code sind unverändert. Frühere Erwähnungen in diesem
+Dokument (Abschnitte 12, 15–16, 19) bleiben als Historie stehen.
+
+**Verifikation:** Server startet lokal fehlerfrei; `/review`,
+`/fiori-elements` und `/analytics` liefern HTTP 200, OData-Service
+antwortet (`$metadata` 200); `/smarttable-test/webapp/index.html`
+liefert jetzt HTTP 404.
+
+**Aktualisierung auf dem Mac:** `git pull` genügt (danach ggf. Server
+neu starten). Kein `npm install`, kein `cds deploy`.
+
+**Rollback-Punkt:** Commit `8ee59473` (Stand vor dieser Löschung).
