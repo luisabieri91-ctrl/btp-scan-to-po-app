@@ -105,88 +105,88 @@ The local database is seeded with **17 further requests across all
 statuses** (11 stores, 21 materials, 8 suppliers — all fictional sample
 data), totalling CHF 19'075.
 
-## Architektur: Ein Fundament, drei Fronten
+## Architecture: One Foundation, Three Fronts
 
-![Architektur: Ein Fundament, drei Fronten](docs/architecture.svg)
+![Architecture: One Foundation, Three Fronts](docs/architecture.svg)
 
-**Das Fundament ist für alle drei gleich:** ein CAP-Backend
-(`ScanToPoService`, OData V4 plus V2-Adapter), ein Datenmodell, eine
-Statuskette (`Entwurf → Geprüft → Freigegeben → Bestellung angelegt`)
-und ein Regelwerk, das der **Server** durchsetzt — Funktionstrennung
-(Vier-Augen-Prinzip), der 15-teilige Ausnahme-Katalog und der
-Datei-Guard. Keine Oberfläche kann diese Regeln umgehen, weil sie
-nicht in den Oberflächen leben.
+**The foundation is the same for all three:** one CAP backend
+(`ScanToPoService`, OData V4 plus V2 adapter), one data model, one
+status chain (`Entwurf → Geprüft → Freigegeben → Bestellung angelegt`)
+and a rule set that the **server** enforces — segregation of duties
+(four-eyes principle), the 15-part exception catalog and the file
+guard. No frontend can bypass these rules, because they do not live
+in the frontends.
 
-Darauf sitzen **drei Fronten**, weil im Einkauf drei Rollen mit
-denselben Anträgen arbeiten, aber unterschiedliche Arbeit haben:
+On top of it sit **three fronts**, because in purchasing three roles
+work with the same requests, but have different work to do:
 
-**Front 1 — Fiori Elements: Verwaltung / Sachbearbeitung.**
-List Report + Object Page, vollständig aus CDS-Annotationen generiert
-(kein eigener View-/Controller-Code). Der Standard-Arbeitsplatz für
-Prüfen, Freigeben und Bestellung anlegen: viele Vorgänge, immer
-derselbe Ablauf, jede Entscheidung nachvollziehbar. Vier
-Selektionsfelder mit Suchhilfen (Lieferant, Status, Filiale, Quelle)
-und eine Custom Action „E-Mail senden" in der Liste.
+**Front 1 — Fiori Elements: Administration / Case handling.**
+List Report + Object Page, generated entirely from CDS annotations
+(no view or controller code of its own). The standard workplace for
+reviewing, releasing and creating the order: many transactions,
+always the same flow, every decision traceable. Four selection
+fields with value helps (supplier, status, store, source) and a
+custom action "E-Mail senden" in the list.
 
-**Front 2 — Freestyle UI5: Operative Front.**
-Handgebaut, weil die Erfassung in kein Standard-Layout passt:
-PDF-Upload, Foto (mehrere Fotos werden zu einer PDF gemerged),
-simuliertes E-Mail-Postfach und Beispiele als Eingänge; SmartTable-
-Liste mit Visual Filter (Betrag pro Filiale); Positionen im Detail
-inline korrigieren; E-Mail-Rückfrage an Lieferanten mit serverseitig
-erzeugtem PDF-Dossier und Excel-Anhang. Dieselben Aktionen und
-Regeln wie in Front 1 — eine zusätzliche Tür in denselben Prozess,
-keine zweite Logik.
+**Front 2 — Freestyle UI5: Operative front.**
+Hand-built, because capture does not fit into any standard layout:
+PDF upload, photo (multiple photos are merged into one PDF),
+simulated e-mail inbox and samples as intake channels; SmartTable
+list with a visual filter (amount by store); items corrected inline
+in the detail; an e-mail inquiry to the supplier with a
+server-generated PDF dossier and Excel attachment. The same actions
+and rules as in Front 1 — an additional door into the same process,
+not a second logic.
 
 **Front 3 — Analytical List Page: Management / Controlling.**
-Fiori-Elements-App nur zum Lesen: Säulenchart „Betrag pro Filiale"
-über der Antragstabelle, Visual Filter „Betrag pro Status"; ein
-Klick auf eine Säule filtert die Tabelle. Keine Bearbeitung, keine
-Aktionen — Überblick und Auffälligkeiten statt Vorgänge.
+A read-only Fiori Elements app: a bar chart "Betrag pro Filiale"
+(amount by store) above the request table, a visual filter "Betrag
+pro Status"; clicking a bar filters the table. No editing, no
+actions — overview and anomalies instead of transactions.
 
 | | Front 1 · Fiori Elements | Front 2 · Freestyle UI5 | Front 3 · ALP |
 |---|---|---|---|
-| **Rolle** | Verwaltung / Sachbearbeitung | Operative Front | Management / Controlling |
-| **Floorplan** | List Report + Object Page | SmartTable-Liste + Object-Page-Detail | Chart + Tabelle |
-| **Stärken** | Standard, generiert, wartungsarm | Nicht-Standard-Interaktion (Foto, Chart in der Liste, Anhänge) | Aggregation und Überblick ohne Ablenkung |
-| **Grenzen** | Kein Erfassungs-Einstieg | Handgebaut = eigener Pflegeaufwand | Keine Bearbeitung, keine Detail-Navigation |
-| **Endpunkt** | OData V4 | OData V2 (Liste) + V4 (Detail/Aktionen) | OData V4 (`$apply`) |
+| **Role** | Administration / Case handling | Operative front | Management / Controlling |
+| **Floorplan** | List Report + Object Page | SmartTable list + object-page detail | Chart + table |
+| **Strengths** | Standard, generated, low-maintenance | Non-standard interaction (photo, chart in the list, attachments) | Aggregation and overview without distraction |
+| **Limits** | No capture entry point | Hand-built = its own maintenance effort | No editing, no detail navigation |
+| **Endpoint** | OData V4 | OData V2 (list) + V4 (detail/actions) | OData V4 (`$apply`) |
 
-### Die drei Abläufe auf einen Blick
+### The three flows at a glance
 
 ```mermaid
 flowchart TB
-    subgraph FE["Front 1 · Fiori Elements — Verwaltung / Sachbearbeitung"]
-        F1["Antrag in der Liste öffnen"] --> F2["Positionen prüfen, tiefe Konfidenzen bestätigen"]
-        F2 --> F3["Als geprüft markieren"] --> F4["Freigeben"] --> F5["Bestellung anlegen (BAPI-Simulation)"]
+    subgraph FE["Front 1 · Fiori Elements — Administration / Case handling"]
+        F1["Open request in the list"] --> F2["Check items, confirm low confidences"]
+        F2 --> F3["Mark as reviewed"] --> F4["Release"] --> F5["Create order (BAPI simulation)"]
     end
-    subgraph FS["Front 2 · Freestyle UI5 — Operative Front"]
-        S1["Angebot erfassen: PDF · Foto · E-Mail · Beispiel"] --> S2["Extraktion (Mock) füllt Kopf und Positionen"]
-        S2 --> S3["SmartTable-Liste: filtern, Visual Filter pro Filiale"]
-        S3 --> S4["Detail: Positionen korrigieren, E-Mail-Rückfrage mit PDF/XLSX"]
-        S4 --> S5["Workflow-Aktionen wie in Front 1"]
+    subgraph FS["Front 2 · Freestyle UI5 — Operative front"]
+        S1["Capture quote: PDF · photo · e-mail · sample"] --> S2["Extraction (mock) fills header and items"]
+        S2 --> S3["SmartTable list: filter, visual filter by store"]
+        S3 --> S4["Detail: correct items, e-mail inquiry with PDF/XLSX"]
+        S4 --> S5["Workflow actions as in Front 1"]
     end
     subgraph ALP["Front 3 · Analytical List Page — Management / Controlling"]
-        A1["Aggregierte Sicht öffnen"] --> A2["Chart: Betrag pro Filiale und pro Status"]
-        A2 --> A3["Säule anklicken — Tabelle wird gefiltert"]
-        A3 --> A4["Auffälligkeit erkennen (nur lesen)"]
+        A1["Open aggregated view"] --> A2["Chart: amount by store and by status"]
+        A2 --> A3["Click a bar — the table is filtered"]
+        A3 --> A4["Spot an anomaly (read-only)"]
     end
-    SVC[("ScanToPoService — gemeinsames CAP-Backend<br/>Regeln und Funktionstrennung serverseitig")]
+    SVC[("ScanToPoService — shared CAP backend<br/>Rules and segregation of duties enforced server-side")]
     F3 -.-> SVC
     S5 -.-> SVC
     A2 -.-> SVC
 ```
 
-Ausführliche Beschreibung der drei Muster — Aufbau, Ablauf in
-Schritten, bewusste Grenzen, Technik-Notizen:
+A detailed description of the three patterns — structure, the flow
+step by step, deliberate limits, technical notes:
 **[docs/three-frontends.md](docs/three-frontends.md)**.
 
 | Layer | Implementation |
 |---|---|
 | Backend | SAP CAP (Node.js / CDS), service `ScanToPoService` at `/odata/v4/scan-to-po`, plus OData V2 at `/odata/v2/scan-to-po` (V2 adapter, serves the SmartTable) |
 | Data model | `PurchaseRequests`, `PurchaseRequestItems`, `PurchaseOrders` (with items + RETURN lines), `SourceDocuments` (original files), `SentEmails` (demo outbox), `DemoUsers`, non-persistent `EmailInbox` |
-| Frontend 1 | **Fiori Elements** (Verwaltung) — list report + object page rendered purely from CDS annotations (`app/fiori-elements/annotations.cds`), no view/controller code except the e-mail action extension |
-| Frontend 2 | **Freestyle SAPUI5** (operative Front) — SmartTable list on OData V2 with a server-side `$apply` visual filter (amount by store), object-page-style detail on V4, e-mail inbox view (`app/review/webapp`) |
+| Frontend 1 | **Fiori Elements** (administration) — list report + object page rendered purely from CDS annotations (`app/fiori-elements/annotations.cds`), no view/controller code except the e-mail action extension |
+| Frontend 2 | **Freestyle SAPUI5** (operative front) — SmartTable list on OData V2 with a server-side `$apply` visual filter (amount by store), object-page-style detail on V4, e-mail inbox view (`app/review/webapp`) |
 | Frontend 3 | **Analytical List Page** (Management) — Fiori Elements chart + table on the same service, read-only (`app/analytics`) |
 | Database | SQLite locally (seed CSVs in `db/data`); SAP HANA Cloud in the production profile — pure configuration, no code fork |
 | Auth | Demo users locally; XSUAA with the four business roles in the production profile (actor resolved from the JWT, SoD rules unchanged) |

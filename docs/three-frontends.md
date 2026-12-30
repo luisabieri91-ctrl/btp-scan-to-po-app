@@ -14,7 +14,7 @@ requests, but with completely different work —
 Each of these jobs gets the surface that fits it. What
 all three share is in the shared foundation; what
 distinguishes them is in the three sections after that. The short version
-with a comparison table is in the [README](../README.md#architektur-ein-fundament-drei-fronten),
+with a comparison table is in the [README](../README.md#architecture-one-foundation-three-fronts),
 the complete operating and technical documentation in
 [`LOCAL_RUN.md`](../LOCAL_RUN.md).
 
