@@ -4,38 +4,38 @@
   xmlns:smartfilterbar="sap.ui.comp.smartfilterbar"
   xmlns:table="sap.ui.table"
   controllerName="scan2po.review.controller.List" displayBlock="true">
-  <!-- Listenansicht nach der SmartTable-Migration (LOCAL_RUN Abschnitt 13):
-       Die Liste ist eine sap.ui.comp.smarttable.SmartTable (Grid Table)
-       gegen den OData-V2-Endpunkt (/odata/v2/scan-to-po) mit
-       SmartFilterBar darueber; Personalisierung (Spalten/Sortierung/
-       Filter), Excel-Export und Zellen-Bearbeitung kommen von der
-       SmartTable. Die Detailansicht bleibt OData V4 – der List-
-       Controller setzt dafuer in onInit das V2-Modell als Default-
-       Modell DIESER View und haelt das V4-Modell unter dem Namen
-       "v4" (Uploads, Workflow-Aktionen, Chart-Aggregation).
-       Zeilen-Navigation in die Detailansicht laeuft ueber die
-       Row-Action (Navigations-Pfeil am Zeilenende, Hover) der
-       Grid Table – ein einfacher Klick in eine Zelle soll schliesslich
-       bearbeiten, nicht navigieren.
-       Darunter die zwei Eingaenge (F1 / F1a):
-       - "Foto aufnehmen": verstecktes File-Input mit capture="environment"
-         -> oeffnet auf dem Handy die Rueckkamera, Mehrfachauswahl = mehrseitiger
-         Beleg (F1b). Auf dem Desktop faellt es auf die Bildauswahl zurueck.
-       - "PDF hochladen": Menue-Button mit eigener Datei ODER den integrierten
-         Beispiel-Angeboten (kein Dateizugriff noetig).
-       Beide Eingaenge laufen danach in dieselbe Extraktions-Pipeline (F1c/F2).
-       Die Inputs sind reine HTML-Elemente (core:HTML), die Change-Events
-       haengt der List-Controller nach dem Rendering daran. -->
+  <!-- List view after the SmartTable migration (LOCAL_RUN section 13):
+       The list is a sap.ui.comp.smarttable.SmartTable (Grid Table)
+       against the OData V2 endpoint (/odata/v2/scan-to-po) with
+       SmartFilterBar above it; personalisation (columns/sorting/
+       filter), Excel export and cell editing come from the
+       SmartTable. The detail view remains OData V4 – the List
+       controller therefore sets the V2 model in onInit as the default
+       model of THIS view and keeps the V4 model under the name
+       "v4" (uploads, workflow actions, chart aggregation).
+       Row navigation to the detail view runs via the
+       row action (navigation arrow at the end of the row, hover) of the
+       Grid Table – a simple click into a cell is meant to
+       edit, not navigate, after all.
+       Below it the two intake channels (F1 / F1a):
+       - "Take photo": hidden file input with capture="environment"
+         -> opens the rear camera on the phone, multi-select = multi-page
+         document (F1b). On the desktop it falls back to image selection.
+       - "Upload PDF": menu button with own file OR the built-in
+         example quotes (no file access needed).
+       Both intake channels then run into the same extraction pipeline (F1c/F2).
+       The inputs are pure HTML elements (core:HTML), the List controller
+       attaches the change events to them after rendering. -->
   <Page showHeader="false">
     <core:HTML content="&lt;input id='scan2poPhotoInput' type='file' accept='image/*' capture='environment' multiple='multiple' style='display:none'/&gt;"/>
     <core:HTML content="&lt;input id='scan2poPdfInput' type='file' accept='application/pdf' style='display:none'/&gt;"/>
 
-    <!-- fitContent (LOCAL_RUN Abschnitt 15): Der Inhalt fuellt die
-         verfuegbare Seitenhoehe, statt als Ganzes zu scrollen. So
-         sitzt die horizontale Scrollleiste der Tabelle immer am
-         unteren Fensterrand und ist ohne Seitenscrollen erreichbar;
-         die Tabelle selbst bekommt den Rest der Hoehe
-         (visibleRowCountMode="Auto" an der Grid Table). -->
+    <!-- fitContent (LOCAL_RUN section 15): the content fills the
+         available page height instead of scrolling as a whole. This way
+         the horizontal scrollbar of the table always sits at the
+         bottom window edge and is reachable without page scrolling;
+         the table itself gets the rest of the height
+         (visibleRowCountMode="Auto" on the Grid Table). -->
     <f:DynamicPage fitContent="true">
       <f:title>
         <f:DynamicPageTitle>
@@ -57,11 +57,11 @@
       <f:header>
         <f:DynamicPageHeader pinnable="true">
           <f:content>
-            <!-- SmartFilterBar: Filterfelder aus den lokalen
-                 Annotationen (SelectionFields: Lieferant, Status,
-                 Filiale/Werk, Quelle, Angebotsdatum). Der Status wird
-                 als Rohcode gefiltert (z. B. Entwurf, Geprueft),
-                 angezeigt wird in der Tabelle der Text (statusText). -->
+            <!-- SmartFilterBar: filter fields from the local
+                 annotations (SelectionFields: supplier, status,
+                 store/plant, source, quote date). The status is
+                 filtered as a raw code (e.g. Entwurf, Geprueft),
+                 the table displays the text (statusText). -->
             <smartfilterbar:SmartFilterBar id="smartFilterBar" entitySet="PurchaseRequests"
               persistencyKey="scan2po.review.FilterBar"/>
           </f:content>
@@ -71,15 +71,15 @@
       <f:content>
         <VBox class="alpContent">
 
-          <!-- Visual Filter: ColumnMicroChart (Betrag nach Filiale),
-               Saeulen-Auswahl filtert die Tabelle. Vertikale Saeulen:
-               eine Saeule pro Filiale, Hoehe proportional zum Gesamtbetrag
-               der Filiale, der volle Betrag steht als displayValue ueber
-               jeder Saeule ("CHF 5'588") – nichts wird abgeschnitten.
-               Die Daten kommen aus einer serverseitigen $apply-Aggregation
-               (groupby plant/storeName, sum totalAmount) ueber das
-               V4-Modell; der Saeulen-Filter wird in onBeforeRebindTable
-               als zusaetzlicher Filter an die SmartTable gegeben. -->
+          <!-- Visual filter: ColumnMicroChart (amount by store),
+               column selection filters the table. Vertical columns:
+               one column per store, height proportional to the total amount
+               of the store, the full amount stands as displayValue above
+               each column ("CHF 5'588") – nothing is cut off.
+               The data comes from a server-side $apply aggregation
+               (groupby plant/storeName, sum totalAmount) via the
+               V4 model; the column filter is passed in onBeforeRebindTable
+               as an additional filter to the SmartTable. -->
           <VBox class="alpCard alpVfCard">
             <HBox alignItems="Center" justifyContent="SpaceBetween" class="alpCardHead">
               <Title text="Visual Filter – Betrag nach Filiale" level="H3"/>
@@ -94,17 +94,17 @@
             </VBox>
           </VBox>
 
-          <!-- SmartTable (in derselben Karten-Form wie der Visual Filter:
-               einheitlicher Radius + Schatten). Die Karte waechst per
-               FlexItemData in die Resthoehe der Seite (fitContent),
-               die SmartTable fuellt die Karte voll aus.
-               requestAtLeastFields="status" (Abschnitt 15): Die
-               Zeilen-Objekte der V2-Bindung enthalten sonst nur die
-               LineItem-Felder – der Roh-Status fehlte, und die drei
-               Bulk-Aktionen des Controllers (Pruefen/Freigeben/
-               Bestellung anlegen) uebersprangen darum jede Zeile
-               ("Status: undefined"). Mit dem Feld in der Anfrage
-               tragen die Zeilen-Objekte den Status wie vorgesehen. -->
+          <!-- SmartTable (in the same card shape as the visual filter:
+               uniform radius + shadow). The card grows via
+               FlexItemData into the remaining height of the page (fitContent),
+               the SmartTable fills the card completely.
+               requestAtLeastFields="status" (section 15): the
+               row objects of the V2 binding would otherwise contain only the
+               LineItem fields – the raw status was missing, and the three
+               bulk actions of the controller (Review/Release/
+               Create purchase order) therefore skipped every row
+               ("Status: undefined"). With the field in the request
+               the row objects carry the status as intended. -->
           <VBox class="alpCard alpTableCard">
             <layoutData>
               <FlexItemData growFactor="1" minHeight="0px"/>
@@ -151,19 +151,19 @@
                   <Button text="Änderungen verwerfen" press=".onResetChanges"/>
                 </OverflowToolbar>
               </smarttable:customToolbar>
-              <!-- Eigenes Grid-Table-Exemplar als Inhalt der SmartTable:
-                   Mehrfachauswahl fuer die Workflow-Aktionen und eine
-                   Navigations-Row-Action (Pfeil) in die Detailansicht.
-                   Die Zeilenbindung setzt die SmartTable selbst.
-                   fixedColumnCount=2 (LOCAL_RUN Abschnitt 15): Auswahl-
-                   Spalte (liegt im fixierten Zeilenkopf) plus die ersten
-                   zwei Datenspalten (Antragsnummer, Lieferantennr.)
-                   bleiben beim horizontalen Scrollen sichtbar, damit
-                   man rechts aussen nicht die Orientierung verliert.
-                   visibleRowCountMode="Auto": die Tabelle fuellt die
-                   Resthoehe der Seite (fitContent), ihre horizontale
-                   Scrollleiste bleibt dadurch immer im Fenster.
-                   Die Spaltenbreiten setzt der Controller
+              <!-- Own Grid Table instance as the content of the SmartTable:
+                   multi-select for the workflow actions and a
+                   navigation row action (arrow) into the detail view.
+                   The SmartTable sets the row binding itself.
+                   fixedColumnCount=2 (LOCAL_RUN section 15): selection
+                   column (lies in the fixed row header) plus the first
+                   two data columns (request number, supplier no.)
+                   remain visible during horizontal scrolling, so that
+                   one does not lose orientation at the far right.
+                   visibleRowCountMode="Auto": the table fills the
+                   remaining height of the page (fitContent), its horizontal
+                   scrollbar therefore always stays in the window.
+                   The controller sets the column widths
                    (_applyColumnWidths). -->
               <table:Table id="innerTable" selectionMode="MultiToggle"
                 fixedColumnCount="2" visibleRowCountMode="Auto"

@@ -4,17 +4,17 @@ sap.ui.define([
   "sap/m/MessageBox"
 ], function (Controller, MessageToast, MessageBox) {
   "use strict";
-  // E-Mail-Eingang: Import einer Angebots-Mail legt einen Antrag an und
-  // laesst den Anhang durch dieselbe Extraktions-Pipeline laufen wie eine
-  // Upload-PDF (Quelle = E-Mail). Danach geht es direkt in die Detailansicht
-  // des neuen Antrags. Doppelimport und Mails ohne Angebot lehnt der
-  // Server ab (Fehlermeldung per MessageBox).
+  // Email inbox: importing a quote email creates a request and
+  // runs the attachment through the same extraction pipeline as an
+  // upload PDF (source = email). Afterwards it goes directly to the detail view
+  // of the new request. Double imports and mails without a quote are rejected
+  // by the server (error message via MessageBox).
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
 
-  // Verstaendlichen Fehlertext aus einem OData-V4-Rejection-Fehler
-  // holen: Bei Aktionsfehlern im $batch traegt e.message oft nur das
-  // generische "Error", die echte Server-Meldung steckt in
-  // e.error.message bzw. e.error.details[] (siehe Detail-Controller).
+  // Get an understandable error text from an OData V4 rejection error:
+  // For action errors in the $batch, e.message often carries only the
+  // generic "Error", the real server message is in
+  // e.error.message or e.error.details[] (see Detail controller).
   function fnErrorText(e) {
     if (!e) { return "Unbekannter Fehler."; }
     var oErr = e.error || {};
@@ -57,11 +57,11 @@ sap.ui.define([
       var that = this;
       oAction.execute().then(function () {
         var oResult = {};
-        try { oResult = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Ergebnis optional */ }
+        try { oResult = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Result optional */ }
         MessageToast.show("Angebot importiert – Extraktion (Mock) abgeschlossen");
         oMailCtx.refresh();
         if (oResult.requestID) {
-          // Importierte Antraege legt der Server aktiv an (kein Draft)
+          // The server creates imported requests as active (no draft)
           that.getOwnerComponent().getRouter().navTo("detail", {
             ID: oResult.requestID, IsActiveEntity: "true"
           });

@@ -1,12 +1,12 @@
 'use strict';
 /**
- * Excel-Export eines Antrags (echte .xlsx-Datei, exceljs): Blatt
- * "Antrag" mit Kopfblock (Antragsdaten) und der Positionen-Tabelle
- * (Pos, Material, Bezeichnung, Menge, Einheit, Einzelpreis,
- * Gesamtpreis, MwSt %). Wird als Anhang der E-Mail-Rueckfrage
- * verwendet (Option "Excel-Datei anhängen").
- * In Produktion: Export z. B. als SAP-Listenausdruck; hier die
- * maschinenlesbare Variante zum Weiterbearbeiten im Einkauf.
+ * Excel export of a request (real .xlsx file, exceljs): sheet
+ * "Antrag" with a header block (request data) and the items table
+ * (item, material, description, quantity, unit, unit price,
+ * total price, VAT %). Used as an attachment to the e-mail inquiry
+ * (option "Attach Excel file").
+ * In production: export e.g. as an SAP list printout; here the
+ * machine-readable variant for further processing in purchasing.
  */
 const ExcelJS = require('exceljs');
 const { fmtDate, STATUS_TEXT } = require('./pdf-dossier');
@@ -17,14 +17,14 @@ async function buildRequestXlsx({ request, items }) {
   const ws = wb.addWorksheet('Antrag');
 
   ws.columns = [
-    { width: 8 },   // Pos
+    { width: 8 },   // Item
     { width: 16 },  // Material
-    { width: 44 },  // Bezeichnung
-    { width: 12 },  // Menge
-    { width: 10 },  // Einheit
-    { width: 15 },  // Einzelpreis
-    { width: 15 },  // Gesamtpreis
-    { width: 10 },  // MwSt %
+    { width: 44 },  // Description
+    { width: 12 },  // Quantity
+    { width: 10 },  // Unit
+    { width: 15 },  // Unit price
+    { width: 15 },  // Total price
+    { width: 10 },  // VAT %
   ];
 
   const bold = { bold: true };

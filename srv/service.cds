@@ -2,21 +2,21 @@ using { scan2po } from '../db/schema';
 
 service ScanToPoService {
 
-  // @odata.draft.bypass: Die Freestyle-App bearbeitet AKTIVE Instanzen
-  // direkt per PATCH (Kopf-Formular und Inline-Editierung der
-  // Positionen) – ohne Bypass lehnt CAP solche Direkt-Aenderungen an
-  // der draft-faehigen Entitaet mit 501 ab. Der Draft-Fluss der
-  // Fiori-Elements-App (Anlegen/Editieren ueber Drafts) bleibt davon
-  // unberuehrt; beide Wege teilen sich dieselbe aktive Tabelle.
+  // @odata.draft.bypass: The Freestyle app edits ACTIVE instances
+  // directly via PATCH (header form and inline editing of the
+  // items) – without the bypass, CAP rejects such direct changes to
+  // the draft-enabled entity with 501. The draft flow of the
+  // Fiori Elements app (creating/editing via drafts) is unaffected
+  // by this; both paths share the same active table.
   @odata.draft.enabled
   @odata.draft.bypass
   @cds.redirection.target
   entity PurchaseRequests as projection on scan2po.PurchaseRequests {
     *,
-    // Berechnete Felder nur fuer die Fiori-Elements-UI (additiv, nicht
-    // persistiert): Criticality fuer die Status-Anzeige (0 = neutral,
-    // 5 = Information, 3 = Erfolg/positiv, 1 = negativ) und ein
-    // Anzeigetext fuer den Status (Enum-Wert 'Geprueft' -> 'Geprüft').
+    // Calculated fields only for the Fiori Elements UI (additive, not
+    // persisted): criticality for the status display (0 = neutral,
+    // 5 = information, 3 = success/positive, 1 = negative) and a
+    // display text for the status (enum value 'Geprueft' -> 'Geprüft').
     case status
       when 'Entwurf'            then 0
       when 'Geprueft'           then 5
@@ -33,22 +33,22 @@ service ScanToPoService {
       when 'Fehler'             then 'Fehler'
       else status
     end as statusText : String(30),
-    // Sichtbarkeit des Bestell-Abschnitts auf der FE-Object-Page:
-    // die Facets zur Bestellung werden per @UI.Hidden ausgeblendet,
-    // solange keine Bestellung angelegt ist.
+    // Visibility of the purchase order section on the FE object page:
+    // the facets for the purchase order are hidden via @UI.Hidden
+    // as long as no purchase order has been created.
     case when poNumber is null then true else false
     end as poFacetHidden : Boolean
   } actions {
-    // Gebundene Wrapper fuer Fiori Elements: @UI.DataFieldForAction braucht
-    // gebundene Aktionen. Die Wrapper delegieren 1:1 an dieselbe Logik wie
-    // die ungebundenen Aktionen weiter unten (inkl. Funktionstrennung und
-    // BAPI-RETURN-Ergebnis). Der handelnde Demo-Benutzer kommt – wie im
-    // Freestyle-UI – als Parameter userId (USER01..USER04); Fiori Elements
-    // zeigt dafuer automatisch einen Parameter-Dialog.
-    // Der userId-Parameter hat eine Werteliste mit festen Werten
-    // (Entitaet DemoUsers): Fiori Elements rendert ihn im
-    // Aktionsdialog als Auswahlliste statt als Freitextfeld – ein
-    // unbekannter Benutzer ist nicht eingebbar.
+    // Bound wrappers for Fiori Elements: @UI.DataFieldForAction needs
+    // bound actions. The wrappers delegate 1:1 to the same logic as
+    // the unbound actions below (incl. segregation of duties and
+    // BAPI RETURN result). The acting demo user comes – as in the
+    // Freestyle UI – as parameter userId (USER01..USER04); Fiori Elements
+    // automatically shows a parameter dialog for it.
+    // The userId parameter has a value list with fixed values
+    // (entity DemoUsers): Fiori Elements renders it in the
+    // action dialog as a selection list instead of a free-text field – an
+    // unknown user cannot be entered.
     action markReviewedBound(userId : String @(
       Common.ValueList : {
         $Type          : 'Common.ValueListType',
@@ -117,18 +117,18 @@ service ScanToPoService {
     )) returns PoCreateResult;
   };
 
-  // Bypass auch auf den Positionen: Positions-PATCHes der Freestyle-
-  // App adressieren diese Entitaet direkt (req.target), die Pruefung in
-  // CAP schaut auf die Ziel-Entitaet des Requests.
+  // Bypass also on the items: item PATCHes of the Freestyle
+  // app address this entity directly (req.target), the check in
+  // CAP looks at the target entity of the request.
   @odata.draft.bypass
   entity PurchaseRequestItems as projection on scan2po.PurchaseRequestItems;
 
   /**
-   * Angelegte Bestellungen (Ergebnis von BAPI_PO_CREATE1, Mock):
-   * persistierte Kopfdaten + Positionen + RETURN-Tabelle, 1:1 zum
-   * Antrag (Navigation purchaseOrder ab PurchaseRequests). Nur lesend;
-   * geschrieben wird ausschliesslich serverseitig bei erfolgreicher
-   * Anlage in createPurchaseOrder.
+   * Created purchase orders (result of BAPI_PO_CREATE1, mock):
+   * persisted header data + items + RETURN table, 1:1 with the
+   * request (navigation purchaseOrder from PurchaseRequests). Read-only;
+   * written exclusively server-side on successful
+   * creation in createPurchaseOrder.
    */
   @readonly
   entity PurchaseOrders as projection on scan2po.PurchaseOrders;
@@ -139,8 +139,8 @@ service ScanToPoService {
   @readonly
   entity PurchaseOrderReturnLines as projection on scan2po.PurchaseOrderReturnLines {
     *,
-    // Criticality fuer die Typ-Anzeige in Fiori Elements
-    // (1 = negativ/E, 2 = kritisch/W, 3 = positiv/S, 5 = Info)
+    // Criticality for the type display in Fiori Elements
+    // (1 = negative/E, 2 = critical/W, 3 = positive/S, 5 = info)
     case msgType
       when 'S' then 3
       when 'E' then 1
@@ -152,26 +152,26 @@ service ScanToPoService {
   };
 
   /**
-   * Original-Belege (Task D): Bytes der hochgeladenen Dateien, pro
-   * Antrag genau ein Beleg. Media-Zugriff ueber
-   * GET /SourceDocuments(<requestID>)/content (Content-Type aus
-   * mimeType). Nur lesend exponiert; geschrieben wird ausschliesslich
-   * serverseitig in uploadAndExtract nach bestandenem Datei-Guard.
+   * Original documents (Task D): bytes of the uploaded files, per
+   * request exactly one document. Media access via
+   * GET /SourceDocuments(<requestID>)/content (content type from
+   * mimeType). Exposed read-only; written exclusively
+   * server-side in uploadAndExtract after the file guard has passed.
    */
   @readonly
   entity SourceDocuments as projection on scan2po.SourceDocuments;
 
-  /** Die vier Demo-Benutzer (Werteliste des userId-Aktionsparameters). */
+  /** The four demo users (value list of the userId action parameter). */
   @readonly
   entity DemoUsers as projection on scan2po.DemoUsers;
 
-  /** Werteliste der vorhandenen Lieferanten (Suchhilfe im FE-Filter). */
+  /** Value list of the existing suppliers (search help in the FE filter). */
   @readonly
   entity Suppliers as select from scan2po.PurchaseRequests {
     key supplierName
   } group by supplierName;
 
-  /** Werteliste der vorhandenen Filialen/Werke (Suchhilfe im FE-Filter). */
+  /** Value list of the existing stores/plants (search help in the FE filter). */
   @readonly
   entity Plants as select from scan2po.PurchaseRequests {
     key plant,
@@ -179,10 +179,10 @@ service ScanToPoService {
   } group by plant, storeName;
 
   /**
-   * Werteliste der vorhandenen Statuswerte (Suchhilfe im FE-Filter):
-   * Code + Anzeigetext wie in der berechneten Spalte statusText der
-   * PurchaseRequests-Projektion, damit der FE-Filter eine echte
-   * Auswahlliste mit lesbaren Texten zeigt statt eines Code-Freitextfelds.
+   * Value list of the existing status values (search help in the FE filter):
+   * code + display text as in the calculated column statusText of the
+   * PurchaseRequests projection, so the FE filter shows a real
+   * selection list with readable texts instead of a code free-text field.
    */
   @readonly
   entity Statuses as select from scan2po.PurchaseRequests {
@@ -197,41 +197,41 @@ service ScanToPoService {
     end as statusText : String(30)
   } group by status;
 
-  /** Werteliste der vorhandenen Quellen (Suchhilfe im FE-Filter). */
+  /** Value list of the existing sources (search help in the FE filter). */
   @readonly
   entity Sources as select from scan2po.PurchaseRequests {
     key sourceType
   } group by sourceType;
 
-  /** Simuliertes Einkaufs-Postfach, nur lesbar (Daten aus srv/mock-mail.js). */
+  /** Simulated purchasing mailbox, read-only (data from srv/mock-mail.js). */
   @readonly
   entity EmailInbox as projection on scan2po.EmailInbox;
 
   /**
-   * Demo-Postausgang: versendete E-Mail-Rueckfragen zum Antrag. Nur
-   * lesend exponiert; geschrieben wird ausschliesslich serverseitig in
-   * der Aktion sendInquiry (kein direkter POST aus dem UI).
+   * Demo outbox: sent e-mail inquiries for the request. Exposed
+   * read-only; written exclusively server-side in
+   * the action sendInquiry (no direct POST from the UI).
    */
   @readonly
   entity SentEmails as projection on scan2po.SentEmails;
 
   /**
-   * Anhaenge der Rueckfragen (PDF-Dossier / Excel), beim Senden echt
-   * generiert und persistiert. Abruf der Bytes ueber die Media-URL
-   * GET /SentEmailAttachments(<ID>)/content – gleiches Muster wie bei
-   * den Original-Belegen (SourceDocuments).
+   * Attachments of the inquiries (PDF dossier / Excel), genuinely
+   * generated and persisted at send time. Retrieval of the bytes via the media URL
+   * GET /SentEmailAttachments(<ID>)/content – same pattern as for
+   * the original documents (SourceDocuments).
    */
   @readonly
   entity SentEmailAttachments as projection on scan2po.SentEmailAttachments;
 
-  /** Ein waehlbarer Empfaenger der E-Mail-Rueckfrage. */
+  /** A selectable recipient of the e-mail inquiry. */
   type InquiryRecipient {
-    recipientKey : String(20);   // USER01..USER04 oder 'SUPPLIER'
+    recipientKey : String(20);   // USER01..USER04 or 'SUPPLIER'
     name         : String(120);
     email        : String(120);
   }
 
-  /** Vorbefuellter Entwurf der E-Mail-Rueckfrage (Dialog der Detailansicht). */
+  /** Pre-filled draft of the e-mail inquiry (dialog of the detail view). */
   type InquiryDraft {
     subject    : String(300);
     body       : LargeString;
@@ -239,18 +239,18 @@ service ScanToPoService {
   }
 
   /**
-   * Frei eingegebener Zusatz-Empfaenger der Rueckfrage (z. B. die eigene
-   * E-Mail-Adresse in der Fiori-Elements-App): Name optional, E-Mail
-   * Pflicht, Format wird serverseitig geprueft. Laeuft zusaetzlich zu den
-   * Empfaengern aus der Werteliste (recipientKeys) in denselben
-   * Demo-Postausgang – kein echter SMTP-Versand.
+   * Freely entered additional recipient of the inquiry (e.g. one's own
+   * e-mail address in the Fiori Elements app): name optional, e-mail
+   * mandatory, format is checked server-side. Goes, in addition to the
+   * recipients from the value list (recipientKeys), into the same
+   * demo outbox – no real SMTP dispatch.
    */
   type FreeRecipient {
     name  : String(120);
     email : String(120);
   }
 
-  /** Ergebnis des Standalone-PDF-Exports (Base64, Download im Browser). */
+  /** Result of the standalone PDF export (Base64, download in the browser). */
   type PdfExport {
     fileName    : String(200);
     contentType : String(100);
@@ -258,30 +258,30 @@ service ScanToPoService {
   }
 
   /**
-   * E-Mail-Rueckfrage vorbereiten: liefert Betreff + vorbe fuellten
-   * Text (Antragsdaten + getroffene Fehler/Warnungen des Ausnahmen-
-   * Katalogs) und die waehlbaren Empfaenger (vier Demo-Benutzer +
-   * Lieferant des Antrags) fuer den Dialog der Detailansicht.
+   * Prepare the e-mail inquiry: returns subject + pre-filled
+   * text (request data + triggered errors/warnings of the exception
+   * catalogue) and the selectable recipients (four demo users +
+   * supplier of the request) for the dialog of the detail view.
    */
   action prepareInquiry(requestID : UUID, userId : String) returns InquiryDraft;
 
   /**
-   * E-Mail-Rueckfrage "senden": validiert Empfaenger (mind. einer),
-   * Betreff und Text, erzeugt auf Wunsch die Anhaenge (PDF-Dossier
-   * und/oder Excel, serverseitig echt generiert) und legt die Mail
-   * samt Anhaengen im Demo-Postausgang (SentEmails) ab. Kein echter
-   * Versand – in Produktion Mail-Service/Destination.
+   * "Send" the e-mail inquiry: validates recipients (at least one),
+   * subject and text, on request creates the attachments (PDF dossier
+   * and/or Excel, genuinely generated server-side) and stores the mail
+   * including attachments in the demo outbox (SentEmails). No real
+   * dispatch – in production, mail service/destination.
    */
   action sendInquiry(requestID : UUID, userId : String, recipientKeys : array of String, extraRecipients : array of FreeRecipient, subject : String, body : LargeString, attachPdf : Boolean, attachExcel : Boolean) returns String;
 
   /**
-   * Antragsdossier als PDF erzeugen (dieselbe Erzeugung wie der
-   * Mail-Anhang) und als Base64-Ergebnis liefern; die Detailansicht
-   * loest damit den Browser-Download aus ("Als PDF exportieren").
+   * Generate the request dossier as PDF (same generation as the
+   * mail attachment) and return it as a Base64 result; the detail view
+   * uses it to trigger the browser download ("Export as PDF").
    */
   action exportRequestPdf(requestID : UUID) returns PdfExport;
 
-  /** Eine Positions-Korrektur der Inline-Editierung (Freestyle-Detail). */
+  /** One item correction of the inline editing (Freestyle detail). */
   type ItemCorrection {
     itemID       : UUID;
     quantity     : Decimal(13, 3);
@@ -289,39 +289,39 @@ service ScanToPoService {
     materialText : String(120);
   };
 
-  /** Ergebnis eines E-Mail-Imports. */
+  /** Result of an e-mail import. */
   type ImportResult {
     requestID : UUID;
     message   : String;
   };
 
   /**
-   * E-Mail importieren: legt einen Antrag an und laesst den Anhang durch
-   * dieselbe Extraktions-Pipeline laufen wie eine Upload-PDF (Quelle = Email).
-   * Nur Rolle Erfasser. Mails ohne Angebot werden abgelehnt; ein zweiter
-   * Import derselben Mail wird ebenfalls abgelehnt (kein Duplikat).
+   * Import e-mail: creates a request and runs the attachment through
+   * the same extraction pipeline as an upload PDF (source = Email).
+   * Role Erfasser only. E-mails without a quote are rejected; a second
+   * import of the same e-mail is also rejected (no duplicate).
    */
   action importEmail(emailId : String, userId : String) returns ImportResult;
 
-  /** Eine Zeile der BAPI-RETURN-Tabelle (BAPI_PO_CREATE1) in voller
-      BAPIRET2-Struktur. */
+  /** One line of the BAPI RETURN table (BAPI_PO_CREATE1) in full
+      BAPIRET2 structure. */
   type BapiReturn {
-    TYPE       : String(1);   // S = Erfolg, E = Fehler, W = Warnung, I = Info
-    ID         : String(20);  // Nachrichtenklasse, z. B. 'ME' oder '06'
-    NUMBER     : String(3);   // Nachrichtennummer
-    MESSAGE    : String(220); // Nachrichtentext
-    LOG_NO     : String(20);  // Anwendungs-Log: Nummer
-    LOG_MSG_NO : String(6);   // Anwendungs-Log: laufende Meldungsnummer
-    MESSAGE_V1 : String(50);  // Meldungsvariable 1 (bei Erfolg: Bestellnummer)
-    MESSAGE_V2 : String(50);  // Meldungsvariable 2
-    MESSAGE_V3 : String(50);  // Meldungsvariable 3
-    MESSAGE_V4 : String(50);  // Meldungsvariable 4
-    PARAMETER  : String(32);  // betroffene BAPI-Struktur ('POHEADER'/'POITEM')
-    ROW        : Integer;     // Zeile in der Struktur (0 = Kopf, sonst Pos.-Nr.)
-    FIELD      : String(30);  // betroffenes Feld
+    TYPE       : String(1);   // S = success, E = error, W = warning, I = info
+    ID         : String(20);  // Message class, e.g. 'ME' or '06'
+    NUMBER     : String(3);   // Message number
+    MESSAGE    : String(220); // Message text
+    LOG_NO     : String(20);  // Application log: number
+    LOG_MSG_NO : String(6);   // Application log: sequential message number
+    MESSAGE_V1 : String(50);  // Message variable 1 (on success: purchase order number)
+    MESSAGE_V2 : String(50);  // Message variable 2
+    MESSAGE_V3 : String(50);  // Message variable 3
+    MESSAGE_V4 : String(50);  // Message variable 4
+    PARAMETER  : String(32);  // Affected BAPI structure ('POHEADER'/'POITEM')
+    ROW        : Integer;     // Line in the structure (0 = header, otherwise item no.)
+    FIELD      : String(30);  // Affected field
   };
 
-  /** POHEADER des BAPI_PO_CREATE1 (Kopfdaten der Bestellung). */
+  /** POHEADER of BAPI_PO_CREATE1 (header data of the purchase order). */
   type BapiPoHeader {
     COMP_CODE : String(4);
     DOC_TYPE  : String(4);
@@ -335,7 +335,7 @@ service ScanToPoService {
     CREATED_BY : String(12);
   };
 
-  /** POHEADERX: 'X'-Flags fuer die gesetzten Kopffelder. */
+  /** POHEADERX: 'X' flags for the populated header fields. */
   type BapiPoHeaderX {
     COMP_CODE : String(1);
     DOC_TYPE  : String(1);
@@ -349,7 +349,7 @@ service ScanToPoService {
     CREATED_BY : String(1);
   };
 
-  /** Eine POITEM-Zeile des BAPI_PO_CREATE1. */
+  /** One POITEM line of BAPI_PO_CREATE1. */
   type BapiPoItem {
     PO_ITEM    : String(5);
     MATERIAL   : String(40);
@@ -368,7 +368,7 @@ service ScanToPoService {
     PREQ_NAME  : String(12);
   };
 
-  /** POITEMX-Zeile: 'X'-Flags fuer die gesetzten Positionsfelder. */
+  /** POITEMX line: 'X' flags for the populated item fields. */
   type BapiPoItemX {
     PO_ITEM    : String(5);
     MATERIAL   : String(1);
@@ -386,7 +386,7 @@ service ScanToPoService {
     PREQ_NAME  : String(1);
   };
 
-  /** Eine POSCHEDULE-Zeile (Einteilung) des BAPI_PO_CREATE1. */
+  /** One POSCHEDULE line (schedule line) of BAPI_PO_CREATE1. */
   type BapiPoSchedule {
     PO_ITEM       : String(5);
     SCHED_LINE    : String(4);
@@ -394,7 +394,7 @@ service ScanToPoService {
     QUANTITY      : Decimal(13,3);
   };
 
-  /** Komplette Uebergabe-Payload an BAPI_PO_CREATE1. */
+  /** Complete transfer payload to BAPI_PO_CREATE1. */
   type BapiPayload {
     POHEADER   : BapiPoHeader;
     POHEADERX  : BapiPoHeaderX;
@@ -403,8 +403,8 @@ service ScanToPoService {
     POSCHEDULE : many BapiPoSchedule;
   };
 
-  /** Ergebnis der Bestellanlage inkl. Payload und kompletter
-      RETURN-Tabelle. EXPURCHASEORDER = Export-Parameter des BAPI. */
+  /** Result of purchase order creation incl. payload and complete
+      RETURN table. EXPURCHASEORDER = export parameter of the BAPI. */
   type PoCreateResult {
     poNumber        : String;
     EXPURCHASEORDER : String;
@@ -415,65 +415,65 @@ service ScanToPoService {
   };
 
   /**
-   * Beleg hochladen + Extraktion (Mock-DOX). In Produktion: DOX-Service aufrufen.
-   * Zwei Eingaenge (F1/F1a): sourceType = 'PDF' (manueller Upload) oder
-   * 'Photo' (Kamera, ggf. mehrere Bilder -> serverseitig zu PDF gemerged, F1c).
-   * pageCount: PDF-Seiten bzw. Anzahl der Fotos.
-   * Funktionstrennung: nur Rolle Erfasser; userId = Demo-Benutzer (USER01..USER04),
-   * ohne Angabe gilt USER01.
-   * fileContent/fileMimeType (optional, Task D + Datei-Guard): Base64-Bytes
-   * der hochgeladenen Datei. Kommen Bytes mit, prueft der Server Signatur
-   * (Magic Bytes: nur PDF/JPG/PNG) und Groesse (max. 10 MB); bei Ablehnung
-   * wird der Draft verworfen – es bleibt kein Antrag zurueck. Gueltige
-   * Dateien werden als SourceDocument zum Antrag gespeichert und sind in
-   * der Detailansicht wieder abrufbar. Beispiele und E-Mail-Mock senden
-   * keine Bytes (vertrauenswuerdige Demo-Assets, kein Guard).
+   * Upload document + extraction (mock DOX). In production: call the DOX service.
+   * Two inputs (F1/F1a): sourceType = 'PDF' (manual upload) or
+   * 'Photo' (camera, possibly several images -> merged server-side into a PDF, F1c).
+   * pageCount: PDF pages or number of photos.
+   * Segregation of duties: role Erfasser only; userId = demo user (USER01..USER04),
+   * if omitted, USER01 applies.
+   * fileContent/fileMimeType (optional, Task D + file guard): Base64 bytes
+   * of the uploaded file. If bytes are supplied, the server checks the signature
+   * (magic bytes: only PDF/JPG/PNG) and size (max. 10 MB); on rejection
+   * the draft is discarded – no request remains. Valid
+   * files are stored as a SourceDocument for the request and can be retrieved again in
+   * the detail view. Examples and the e-mail mock send
+   * no bytes (trusted demo assets, no guard).
    */
   action uploadAndExtract(requestID : UUID, fileName : String, sourceType : String, pageCount : Integer, userId : String, variant : String, fileContent : LargeString, fileMimeType : String) returns {
-    extractedFields : Integer;   // Anzahl extrahierter Felder
+    extractedFields : Integer;   // Number of extracted fields
     avgConfidence   : Decimal(4,3);
-    sourceType      : String;    // tatsaechlich verarbeiteter Eingangskanal
-    pages           : Integer;   // verarbeitete Seiten (nach Merge)
+    sourceType      : String;    // Intake channel actually processed
+    pages           : Integer;   // Processed pages (after merge)
     message         : String;
   };
 
   /**
-   * Pflicht-Bestaetigung einer einzelnen Position mit confidence < 0.80.
-   * Nur Rolle Pruefer. Erst wenn alle solchen Positionen bestaetigt sind,
-   * laesst sich der Antrag als geprueft markieren.
+   * Mandatory confirmation of an individual item with confidence < 0.80.
+   * Role Pruefer only. Only once all such items are confirmed
+   * can the request be marked as reviewed.
    */
   action confirmItem(requestID : UUID, itemID : UUID, userId : String) returns String;
 
   /**
-   * Inline-Korrektur der Positionen (Menge/Einzelpreis/Materialtext)
-   * aus der Freestyle-Detailseite, nur im Status Entwurf. Laeuft als
-   * Aktion statt als Positions-PATCH, weil das OData-V4-Modell von UI5
-   * Aenderungen an Kind-Entitaeten eines AKTIVEN Draft-Wurzelknotens
-   * nicht submittet (submitBatch bleibt haengen bzw. meldet "can only
-   * be modified via its root entity") – der serverseitige
-   * @odata.draft.bypass allein reicht fuer das Modell nicht. Der
-   * Handler validiert serverseitig (u. a. Verpackungseinheit, Regel
-   * 221) und rechnet Positions- und Kopfsummen neu; eine Ablehnung
-   * rollt die ganze Korrektur zurueck.
+   * Inline correction of the items (quantity/unit price/material text)
+   * from the Freestyle detail page, only in status Entwurf. Runs as
+   * an action instead of an item PATCH, because the OData V4 model of UI5
+   * does not submit changes to child entities of an ACTIVE draft root node
+   * (submitBatch hangs or reports "can only
+   * be modified via its root entity") – the server-side
+   * @odata.draft.bypass alone is not sufficient for the model. The
+   * handler validates server-side (among other things packaging unit, rule
+   * 221) and recalculates item and header totals; a rejection
+   * rolls back the entire correction.
    */
   action correctItems(requestID : UUID, corrections : array of ItemCorrection) returns String;
 
-  /** Status Entwurf -> Geprueft. Nur Rolle Pruefer, Erfasser != Pruefer (Vier-Augen). */
+  /** Status Entwurf -> Geprueft. Role Pruefer only, Erfasser != Pruefer (four-eyes). */
   action markReviewed(requestID : UUID, userId : String) returns String;
 
-  /** Status Geprueft -> Freigegeben. Nur Rolle Freigeber, Pruefer != Freigeber. */
+  /** Status Geprueft -> Freigegeben. Role Freigeber only, Pruefer != Freigeber. */
   action release(requestID : UUID, userId : String) returns String;
 
-  /** Bestellung anlegen (Mock gegen BAPI_PO_CREATE1). Einzige Vorbedingung
-      ist der Status Freigegeben – die Freigabe ist das kontrollierte Gate,
-      danach darf jeder Demo-Benutzer anlegen (poCreatedBy protokolliert,
-      wer es war). Idempotent. Liefert die BAPI-RETURN-Tabelle mit. */
+  /** Create purchase order (mock against BAPI_PO_CREATE1). The only precondition
+      is status Freigegeben – the release is the controlled gate,
+      after that any demo user may create it (poCreatedBy records
+      who it was). Idempotent. Returns the BAPI RETURN table as well. */
   action createPurchaseOrder(requestID : UUID, userId : String) returns PoCreateResult;
 
   /**
-   * NEU-Markierung loeschen: Die Detailansicht ruft diese Aktion beim
-   * Oeffnen eines Antrags auf; danach zeigt die Liste das NEU-Badge fuer
-   * diesen Antrag nicht mehr. Keine Rollenpruefung (reine Lesebestaetigung).
+   * Clear the NEW flag: the detail view calls this action when
+   * opening a request; afterwards the list no longer shows the NEW badge for
+   * this request. No role check (pure read confirmation).
    */
   action markSeen(requestID : UUID) returns String;
 }

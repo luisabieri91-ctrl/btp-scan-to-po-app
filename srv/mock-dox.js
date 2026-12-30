@@ -1,26 +1,26 @@
 'use strict';
 /**
- * Mock fuer SAP Document Information Extraction (DOX).
- * In Produktion: DOX-Job per REST anlegen, Polling, Ergebnis-JSON parsen.
- * Hier: deterministische Dummy-Extraktion von Beispiel-Angeboten aus dem
- * Retail-Szenario (Filialbedarf einer Schweizer Detailhandelskette).
- * Keine echten Firmendaten – alles Beispieldaten.
+ * Mock for SAP Document Information Extraction (DOX).
+ * In production: create a DOX job via REST, polling, parse the result JSON.
+ * Here: deterministic dummy extraction of sample quotes from the
+ * retail scenario (store supplies of a Swiss retail chain).
+ * No real company data – all sample data.
  *
- * Varianten:
- *  - 'retail' : Angebot der Retail Bedarf AG (8 Positionen, CHF 7'640.00) –
- *               identisch fuer PDF-Upload, Foto und E-Mail-Import (MAIL-001).
- *  - 'bakery' : kleineres Angebot der Baeckerei Muster AG (3 Positionen,
- *               CHF 464.00) – nur per E-Mail-Import (MAIL-002).
+ * Variants:
+ *  - 'retail' : quote from Retail Bedarf AG (8 items, CHF 7'640.00) –
+ *               identical for PDF upload, photo and e-mail import (MAIL-001).
+ *  - 'bakery' : smaller quote from Baeckerei Muster AG (3 items,
+ *               CHF 464.00) – only via e-mail import (MAIL-002).
  *
- * Foto-Eingang (F1a/F1c): Bilder werden in Aufnahmereihenfolge zu einer PDF
- * gemerged und laufen durch dieselbe Pipeline; die Konfidenzen sind
- * realistisch etwas tiefer als bei nativer PDF (-0.06), damit die
- * < 0.80-Bestaetigungslogik oefter greift (F3).
+ * Photo intake (F1a/F1c): images are merged into a PDF in capture order
+ * and run through the same pipeline; the confidence values are
+ * realistically somewhat lower than for a native PDF (-0.06), so that the
+ * < 0.80 confirmation logic triggers more often (F3).
  *
- * Konfidenzen stehen nur auf Positionsebene zur Verfuegung (der DOX-Mock
- * liefert keine feldbezogenen Konfidenzen fuer die Kopfdaten). In der
- * Retail-Variante liegen drei der acht Positionen unter 0.80 und muessen
- * vom Pruefer einzeln bestaetigt werden.
+ * Confidence values are only available at item level (the DOX mock
+ * provides no field-level confidence values for the header data). In the
+ * retail variant, three of the eight items are below 0.80 and must be
+ * confirmed individually by the reviewer.
  */
 module.exports = {
   extract(fileName = 'beispielrechnung.pdf', opts = {}) {
@@ -28,7 +28,7 @@ module.exports = {
       ? opts.variant : 'retail';
     const isPhoto = !!opts.photo;
     const pages = Number.isInteger(opts.pageCount) && opts.pageCount > 0 ? opts.pageCount : 1;
-    // Foto-Aufnahmen sind schwerer lesbar -> pauschal -0.06 auf jede Konfidenz
+    // Photo captures are harder to read -> flat -0.06 on every confidence value
     const conf = (pdfConf) => (isPhoto ? Math.max(0.3, Number((pdfConf - 0.06).toFixed(2))) : pdfConf);
     const item = (materialNumber, materialText, materialGroup, quantity, unitPrice, confidence, vatRate = 8.1) => ({
       materialNumber, materialText, materialGroup,
@@ -38,9 +38,9 @@ module.exports = {
     });
 
     if (variant === 'bakery') {
-      // Beispiel E "Lokaler Direktlieferant" (= E-Mail MAIL-002): Liefertermin
-      // ist ein Dienstag (Baeckerei liefert nur Mo/Mi/Fr -> Warnung) und die
-      // Sandwich-Platten tragen faelschlich 8.1 % statt 2.6 % MwSt (Warnung).
+      // Example E "Local direct supplier" (= e-mail MAIL-002): delivery date
+      // is a Tuesday (bakery only delivers Mon/Wed/Fri -> warning) and the
+      // sandwich platters incorrectly carry 8.1 % instead of 2.6 % VAT (warning).
       return {
         header: {
           plant: '1000',
@@ -51,14 +51,14 @@ module.exports = {
           quoteDate: '2026-12-27',
           quoteValidTo: '2027-01-20',
           currency: 'CHF',
-          deliveryDate: '2027-01-05', // Dienstag
+          deliveryDate: '2027-01-05', // Tuesday
           paymentTerms: '30 Tage netto',
           totalAmount: 381.0,
         },
         items: [
           item('200001', 'Gipfeli (Beispiel)', 'FRISCHWARE', 120, 1.1, 0.95, 2.6),
           item('200002', 'Zopf 500 g (Beispiel)', 'FRISCHWARE', 30, 4.6, 0.91, 2.6),
-          item('200003', 'Sandwich-Platten gemischt (Beispiel)', 'FRISCHWARE', 6, 18.5, 0.68, 8.1), // < 0.80, MwSt falsch
+          item('200003', 'Sandwich-Platten gemischt (Beispiel)', 'FRISCHWARE', 6, 18.5, 0.68, 8.1), // < 0.80, VAT wrong
         ],
         pages,
         raw: { mock: true, source: fileName, engine: 'DOX-Mock v2 (Retail)', variant, inputFormat: isPhoto ? 'image' : 'pdf' },
@@ -66,9 +66,9 @@ module.exports = {
     }
 
     if (variant === 'opening') {
-      // Beispiel D "Neueröffnung Filiale": Projektbestellung CHF 24'500 –
-      // laeuft sauber durch die Kette, scheitert bei der Anlage nur am
-      // Freigabe-Limit (Kompetenzordnung) und am Filial-Budget.
+      // Example D "New store opening": project order CHF 24'500 –
+      // runs cleanly through the chain, fails at creation only on the
+      // approval limit (authority rules) and the store budget.
       return {
         header: {
           plant: '1000',
@@ -96,9 +96,9 @@ module.exports = {
     }
 
     if (variant === 'problems') {
-      // Beispiel B "Angebot mit Problemen": loest bei der Bestellanlage
-      // mehrere Ausnahmen aus (nicht gelistet, Freitext, Verpackungseinheit,
-      // Preisabweichung + EUR-Waehrung als Warnungen). Angebot in EUR.
+      // Example B "Quote with problems": triggers several exceptions at
+      // purchase order creation (not listed, free text, packaging unit,
+      // price deviation + EUR currency as warnings). Quote in EUR.
       // Details: mock-masterdata.js / mock-po.js.
       return {
         header: {
@@ -115,11 +115,11 @@ module.exports = {
           totalAmount: 5813.45,
         },
         items: [
-          item('100001', 'Einkaufswagen 145 L (Beispiel)', 'FILIALBEDARF', 10, 189.0, 0.97), // sauber
-          item('100008', 'Gartenmöbel-Set (Beispiel)', 'FILIALBEDARF', 3, 349.0, 0.90), // nicht gelistet -> E
-          item(null, 'Dekoration nach Absprache (Beispiel)', 'FILIALBEDARF', 1, 120.0, 0.85), // Freitext ohne Materialnummer -> E
-          item('100003', 'Kassensystem POS Terminal (Beispiel)', 'FILIALBEDARF', 2, 1150.0, 0.93), // +25 % ueber Vertragspreis -> W
-          item('100005', 'Tragetaschen Papier gross (Beispiel)', 'FILIALBEDARF', 537, 0.85, 0.74), // keine 100er-Einheit -> E, < 0.80
+          item('100001', 'Einkaufswagen 145 L (Beispiel)', 'FILIALBEDARF', 10, 189.0, 0.97), // clean
+          item('100008', 'Gartenmöbel-Set (Beispiel)', 'FILIALBEDARF', 3, 349.0, 0.90), // not listed -> E
+          item(null, 'Dekoration nach Absprache (Beispiel)', 'FILIALBEDARF', 1, 120.0, 0.85), // free text without material number -> E
+          item('100003', 'Kassensystem POS Terminal (Beispiel)', 'FILIALBEDARF', 2, 1150.0, 0.93), // +25 % above contract price -> W
+          item('100005', 'Tragetaschen Papier gross (Beispiel)', 'FILIALBEDARF', 537, 0.85, 0.74), // not a unit of 100 -> E, < 0.80
         ],
         pages,
         raw: { mock: true, source: fileName, engine: 'DOX-Mock v2 (Retail)', variant, inputFormat: isPhoto ? 'image' : 'pdf' },
@@ -127,8 +127,8 @@ module.exports = {
     }
 
     if (variant === 'expired') {
-      // Beispiel C "Abgelaufen / Betrieb geschlossen": Filiale Winterthur
-      // (Werk 2000, geschlossen) + Angebotsgueltigkeit in der Vergangenheit.
+      // Example C "Expired / operation closed": Winterthur store
+      // (plant 2000, closed) + quote validity in the past.
       return {
         header: {
           plant: '2000',
@@ -151,13 +151,13 @@ module.exports = {
       };
     }
 
-    // Beispiel A "Standard-Angebot" (Happy Path)
+    // Example A "Standard quote" (happy path)
     return {
       header: {
         plant: '1000',
         storeName: 'Filiale Zürich HB (Beispiel)',
         supplierName: 'Retail Bedarf AG (Beispiel)',
-        supplierId: null, // ohne Stammdaten nicht matchbar
+        supplierId: null, // not matchable without master data
         quoteNumber: 'ANG-2026-1247',
         quoteDate: '2026-12-21',
         quoteValidTo: '2027-01-20',
@@ -182,7 +182,7 @@ module.exports = {
         source: fileName,
         engine: 'DOX-Mock v2 (Retail)',
         variant,
-        // Foto-Pfad A: Merge-Schritt wird im Audit-JSON sichtbar (F1c)
+        // Photo path A: merge step becomes visible in the audit JSON (F1c)
         ...(isPhoto ? {
           inputFormat: 'image',
           mergedToPdf: true,

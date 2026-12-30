@@ -7,18 +7,18 @@ sap.ui.define([
 ], function (ControllerExtension, Fragment, Item, MessageBox, MessageToast) {
   "use strict";
 
-  // Custom Action "E-Mail senden" im List Report (Manifest:
-  // controlConfiguration > LineItem > actions). Oeffnet denselben
-  // Rueckfragen-Dialog wie die Freestyle-Detailansicht und nutzt
-  // dieselben Server-Aktionen (prepareInquiry / sendInquiry,
-  // Demo-Postausgang SentEmails) – hier kommt nur die FE-Aussenschale
-  // dazu. Unterschiede zur Freestyle-Version:
-  //  - Standard-Empfaenger ist die eigene Adresse der Benutzerin
-  //    (freier Empfaenger, serverseitig als extraRecipients validiert);
-  //    Demo-Benutzer und Lieferant bleiben zusaetzlich waehlbar, weitere
-  //    Adressen koennen frei eingetippt werden.
-  //  - Die FE-App hat keinen Demo-Benutzer-Umschalter; als Absender
-  //    laeuft die Rueckfrage wie die anderen FE-Aktionen unter USER01.
+  // Custom action "Send email" in the List Report (manifest:
+  // controlConfiguration > LineItem > actions). Opens the same
+  // inquiry dialog as the Freestyle detail view and uses
+  // the same server actions (prepareInquiry / sendInquiry,
+  // demo outbox SentEmails) – here only the FE outer shell
+  // is added. Differences from the Freestyle version:
+  //  - Default recipient is the user's own address
+  //    (free recipient, validated server-side as extraRecipients);
+  //    demo users and supplier remain additionally selectable, further
+  //    addresses can be typed in freely.
+  //  - The FE app has no demo user switcher; as sender
+  //    the inquiry runs under USER01 like the other FE actions.
   var SELF_NAME = "Luisa Bieri";
   var SELF_EMAIL = "luisa.bieri91@gmail.com";
   var SENDER_USER_ID = "USER01";
@@ -29,13 +29,13 @@ sap.ui.define([
     try {
       var oBody = JSON.parse(sMsg);
       if (oBody && oBody.error && oBody.error.message) { return oBody.error.message; }
-    } catch (ignore) { /* keine JSON-Antwort */ }
+    } catch (ignore) { /* no JSON response */ }
     return sMsg;
   }
 
   return ControllerExtension.extend("scan2po.fiorielements.ext.ListReportExt", {
 
-    // Ausgewaehlte Zeilen des List Reports (ExtensionAPI des Templates).
+    // Selected rows of the List Report (ExtensionAPI of the template).
     _selectedContexts: function () {
       var oExtAPI = this.base && this.base.getExtensionAPI && this.base.getExtensionAPI();
       if (oExtAPI && typeof oExtAPI.getSelectedContexts === "function") {
@@ -44,7 +44,7 @@ sap.ui.define([
       return Promise.resolve([]);
     },
 
-    // Custom Action "E-Mail senden" (Manifest-Press-Referenz).
+    // Custom action "Send email" (manifest press reference).
     onEmailSend: function () {
       var that = this;
       this._selectedContexts().then(function (aContexts) {
@@ -61,8 +61,8 @@ sap.ui.define([
       }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
     },
 
-    // Entwurf vom Server holen (Betreff + vorbe fuellter Text mit den
-    // getroffenen Pruefungen + Empfaengerliste) und Dialog oeffnen.
+    // Fetch the draft from the server (subject + prefilled text with the
+    // checks performed + recipient list) and open the dialog.
     _prepareAndOpen: function (sRequestID) {
       var that = this;
       var oView = this.base.getView();
@@ -71,7 +71,7 @@ sap.ui.define([
       oAction.setParameter("userId", SENDER_USER_ID);
       oAction.execute().then(function () {
         var oDraft = {};
-        try { oDraft = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Entwurf optional */ }
+        try { oDraft = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Draft optional */ }
         that._openDialog(oDraft, sRequestID);
       }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
     },
@@ -94,9 +94,9 @@ sap.ui.define([
         var oSendBtn = Fragment.byId(sPrefix, "feEmailSend");
         var oCancelBtn = Fragment.byId(sPrefix, "feEmailCancel");
 
-        // Standard-Empfaengerin zuerst und vorausgewaehlt (freier
-        // Empfaenger, Key = Adresse), danach die Server-Liste
-        // (Demo-Benutzer + Lieferant) wie in der Freestyle-Version.
+        // Default recipient first and preselected (free
+        // recipient, key = address), then the server list
+        // (demo users + supplier) as in the Freestyle version.
         oMCB.addItem(new Item({ key: SELF_EMAIL, text: SELF_NAME + " <" + SELF_EMAIL + ">" }));
         (oDraft.recipients || []).forEach(function (r) {
           oMCB.addItem(new Item({ key: r.recipientKey, text: r.name + " <" + r.email + ">" }));
@@ -130,9 +130,9 @@ sap.ui.define([
       }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
     },
 
-    // Ausgewaehlte Schluessel aufteilen: Wertelisten-Schluessel gehen
-    // als recipientKeys, die eigene Adresse und frei eingetippte
-    // Adressen als extraRecipients an den Server.
+    // Split the selected keys: value list keys go
+    // as recipientKeys, the own address and freely typed
+    // addresses as extraRecipients to the server.
     _send: function (oDialog, oUi) {
       var aKeys = oUi.mcb.getSelectedKeys();
       var aRecipientKeys = aKeys.filter(function (k) { return k !== SELF_EMAIL; });
@@ -165,7 +165,7 @@ sap.ui.define([
       oUi.sendBtn.setEnabled(false);
       oAction.execute().then(function () {
         var vResult = null;
-        try { vResult = oAction.getBoundContext().getObject(); } catch (e) { /* Ergebnis optional */ }
+        try { vResult = oAction.getBoundContext().getObject(); } catch (e) { /* Result optional */ }
         MessageToast.show(typeof vResult === "string" && vResult ? vResult : "E-Mail gesendet (Demo-Postausgang)");
         oDialog.close();
       }).catch(function (e) {

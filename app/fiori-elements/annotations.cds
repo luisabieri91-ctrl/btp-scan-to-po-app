@@ -1,14 +1,14 @@
 using ScanToPoService from '../../srv/service';
 
 /*
- * Fiori-Elements-Annotierungen fuer die generierte Oberflaeche
- * (List Report + Object Page auf PurchaseRequests).
- * Diese Datei gehoert zur FE-App; die Freestyle-App (app/review)
- * liest keine Annotierungen und bleibt unveraendert.
+ * Fiori Elements annotations for the generated UI
+ * (List Report + Object Page on PurchaseRequests).
+ * This file belongs to the FE app; the Freestyle app (app/review)
+ * does not read annotations and remains unchanged.
  */
 
 // ---------------------------------------------------------------------------
-// Feld-Labels und Suchhilfen (Value Helps)
+// Field labels and value helps
 // ---------------------------------------------------------------------------
 annotate ScanToPoService.PurchaseRequests with {
   supplierName @(
@@ -53,17 +53,17 @@ annotate ScanToPoService.PurchaseRequests with {
     Common.Label   : 'Status',
     Common.Text    : statusText,
     Common.TextArrangement: #TextOnly,
-    // Werteliste (Entitaet Statuses): Der Filter bekommt eine echte
-    // Suchhilfe mit den lesbaren Statustexten (Dialog + Vorschlaege
-    // beim Tippen) statt eines Freitextfelds fuer die Rohcodes
+    // Value list (entity Statuses): the filter gets a real
+    // value help with the readable status texts (dialog + suggestions
+    // while typing) instead of a free-text field for the raw codes
     // (Geprueft, BestellungAngelegt).
-    // Bewusst KEIN ValueListWithFixedValues: Auf diesem Feld liegt
-    // zusaetzlich die Visual-Filter-Werteliste der ALP-App
-    // (Common.ValueList #VisualFilter in app/analytics). Mit zwei
-    // Wertelisten auf einem Feld lehnt UI5 FixedValues ab
+    // Deliberately NO ValueListWithFixedValues: this field additionally
+    // carries the visual filter value list of the ALP app
+    // (Common.ValueList #VisualFilter in app/analytics). With two
+    // value lists on one field, UI5 rejects FixedValues
     // ("but not exactly one '...ValueList' for property .../status")
-    // und die Auswahl bleibt leer; die Dialog-Suchhilfe wie bei
-    // Lieferant/Filiale funktioniert dagegen mit beiden Listen.
+    // and the selection stays empty; the dialog value help as for
+    // supplier/store, on the other hand, works with both lists.
     Common.ValueList: {
       $Type          : 'Common.ValueListType',
       CollectionPath : 'Statuses',
@@ -84,8 +84,8 @@ annotate ScanToPoService.PurchaseRequests with {
   statusText  @Common.Label: 'Status';
   sourceType @(
     Common.Label   : 'Quelle',
-    // Feste Werteliste (Entitaet Sources) wie beim Status: Auswahl
-    // statt Freitext-Code.
+    // Fixed value list (entity Sources) as with the status: selection
+    // instead of free-text code.
     Common.ValueList: {
       $Type          : 'Common.ValueListType',
       CollectionPath : 'Sources',
@@ -101,8 +101,8 @@ annotate ScanToPoService.PurchaseRequests with {
 };
 
 // ---------------------------------------------------------------------------
-// List Report: Kopf, Filter, Tabelle, Aktionen
-// (kein Chart – Begruendung bei Aggregation.ApplySupported unten)
+// List Report: header, filter, table, actions
+// (no chart – rationale at Aggregation.ApplySupported below)
 // ---------------------------------------------------------------------------
 annotate ScanToPoService.PurchaseRequests with @(
   UI.HeaderInfo: {
@@ -180,7 +180,7 @@ annotate ScanToPoService.PurchaseRequests with @(
       Label  : 'Bestellung anlegen'
     }
   ],
-  // Dieselben Aktionen im Kopf der Object Page
+  // The same actions in the header of the Object Page
   UI.Identification : [
     {
       $Type  : 'UI.DataFieldForAction',
@@ -198,14 +198,14 @@ annotate ScanToPoService.PurchaseRequests with @(
       Label  : 'Bestellung anlegen'
     }
   ],
-  // KEIN @UI.Chart mehr: Die FE-Makros laden fuer ein Chart die
-  // Bibliothek sap.chart; das oeffentliche UI5-CDN (ui5.sap.com)
-  // liefert sap.chart fuer 1.120.0 nicht aus (Browser-Console:
+  // NO @UI.Chart anymore: the FE macros load the sap.chart library
+  // for a chart; the public UI5 CDN (ui5.sap.com)
+  // does not serve sap.chart for 1.120.0 (browser console:
   // "failed to load 'sap/chart/library-preload.json': 404" ->
-  // ModuleError in sap/fe/macros loadChart -> weisse Seite).
-  // Darum hier bewusst nur der reine List Report; der Donut bleibt
-  // der Freestyle-App vorbehalten (dort als sap.suite.ui.microchart,
-  // das vom CDN ausgeliefert wird). Details: LOCAL_RUN.md Abschnitt 9.
+  // ModuleError in sap/fe/macros loadChart -> blank page).
+  // Therefore deliberately only the pure List Report here; the donut remains
+  // reserved for the Freestyle app (there as sap.suite.ui.microchart,
+  // which is served by the CDN). Details: LOCAL_RUN.md section 9.
   Aggregation.ApplySupported: {
     $Type              : 'Aggregation.ApplySupportedType',
     Transformations    : [
@@ -227,7 +227,7 @@ annotate ScanToPoService.PurchaseRequests with @(
 );
 
 // ---------------------------------------------------------------------------
-// Object Page: Kopf-Feldgruppe + Positionen als Tabelle
+// Object Page: header field group + items as a table
 // ---------------------------------------------------------------------------
 annotate ScanToPoService.PurchaseRequests with @(
   UI.FieldGroup #Header: {
@@ -278,11 +278,11 @@ annotate ScanToPoService.PurchaseRequests with @(
       Label  : 'Positionen',
       Target : 'items/@UI.LineItem'
     },
-    // Angelegte Bestellung (BAPI_PO_CREATE1): Kopfdaten, Positionen
-    // und RETURN-Tabelle der persistierten Bestellung. Der ganze
-    // Abschnitt wird per @UI.Hidden (Pfad poFacetHidden aus der
-    // Service-Projektion) ausgeblendet, solange keine Bestellung
-    // zum Antrag existiert.
+    // Created purchase order (BAPI_PO_CREATE1): header data, items
+    // and RETURN table of the persisted purchase order. The whole
+    // section is hidden via @UI.Hidden (path poFacetHidden from the
+    // service projection) as long as no purchase order
+    // exists for the request.
     {
       $Type  : 'UI.CollectionFacet',
       ID     : 'PoSection',
@@ -363,10 +363,10 @@ annotate ScanToPoService.PurchaseRequestItems with @(
 );
 
 // ---------------------------------------------------------------------------
-// Bestellung (BAPI_PO_CREATE1): persistierte Anlage zum Antrag.
-// Kopfdaten als Feldgruppe, Positionen und RETURN-Tabelle als LineItems
-// mit eigenen Qualifiern, damit sie sich von den Antrags-Positionen
-// (Qualifier-los) unterscheiden.
+// Purchase order (BAPI_PO_CREATE1): persisted creation for the request.
+// Header data as a field group, items and RETURN table as LineItems
+// with their own qualifiers, so that they differ from the request items
+// (qualifier-less).
 // ---------------------------------------------------------------------------
 annotate ScanToPoService.PurchaseOrders with {
   poNumber   @Common.Label: 'Bestellnummer';

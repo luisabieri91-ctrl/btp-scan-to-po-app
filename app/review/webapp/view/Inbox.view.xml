@@ -1,9 +1,9 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:core="sap.ui.core"
   controllerName="scan2po.review.controller.Inbox" displayBlock="true">
-  <!-- E-Mail-Eingang: simuliertes Einkaufs-Postfach. Angebots-Mails lassen
-       sich per "Importieren" in einen Antrag ueberfuehren (gleiche Pipeline
-       wie PDF/Foto, Quelle = E-Mail). Mails ohne Angebot (z. B. Newsletter)
-       sind nicht importierbar; bereits importierte Mails sind gesperrt. -->
+  <!-- Email inbox: simulated purchasing inbox. Quote mails can
+       be converted into a request via "Import" (same pipeline
+       as PDF/photo, source = email). Mails without a quote (e.g. newsletter)
+       cannot be imported; already imported mails are locked. -->
   <Page title="E-Mail-Eingang (simuliertes Postfach)" showNavButton="true" navButtonPress=".onNavBack">
     <headerContent>
       <Select selectedKey="{session>/currentUserId}" change=".onUserChange"

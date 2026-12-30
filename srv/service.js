@@ -8,15 +8,15 @@ const recipientsMock = require('./mock-recipients');
 const dossierPdf = require('./pdf-dossier');
 const xlsxExport = require('./xlsx-export');
 
-// --- Demo-Benutzer & Funktionstrennung (Segregation of Duties) ---------------
-// Die App laeuft mit Mocked Auth, es gibt also keine echten SAP-Benutzer.
-// Stattdessen waehlt das UI einen von vier Demo-Benutzern; seine ID wird als
-// Aktions-Parameter `userId` mitgegeben und hier serverseitig gegen die Rolle
-// geprueft. Ablauf (Vier-Augen-Prinzip): Erfassen -> Pruefen -> Freigeben,
-// jeder dieser Schritte durch eine andere Rolle/Person. Die Freigabe ist
-// das kontrollierte Gate der Kette: danach darf JEDER Demo-Benutzer die
-// Bestellung anlegen (keine Einkäufer-Exklusivität) – poCreatedBy
-// protokolliert, wer es war.
+// --- Demo users & segregation of duties ---------------------------------------
+// The app runs with mocked auth, so there are no real SAP users.
+// Instead, the UI selects one of four demo users; its ID is passed as
+// action parameter `userId` and checked here server-side against the role.
+// Process (four-eyes principle): Capture -> Review -> Release,
+// each of these steps by a different role/person. The release is
+// the controlled gate of the chain: after that, EVERY demo user may
+// create the purchase order (no buyer exclusivity) – poCreatedBy
+// records who it was.
 const DEMO_USERS = {
   USER01: { name: 'Anna Erfasser', role: 'Erfasser' },
   USER02: { name: 'Peter Prüfer', role: 'Pruefer' },
@@ -29,20 +29,20 @@ function resolveUser(userId) {
   return u ? { id: userId, name: u.name, role: u.role } : null;
 }
 
-// --- Produktion (BTP): Identitaet aus dem JWT statt Demo-Parameter -----------
-// AUSSCHLIESSLICH im production-Profil aktiv (package.json: cds.requires
-// [production] mit auth kind "xsuaa"). Dort zaehlt nur der eingeloggte
-// BTP-Benutzer: ID = Login (req.user.id), Rolle = die ihm per Role
-// Collection zugeordnete Geschaeftsrolle (Role Templates in
-// xs-security.json: Erfasser/Pruefer/Freigeber/Einkaeufer). Der
-// userId-Parameter der Aktionen ist im production-Profil wirkungslos.
-// Die Vier-Augen-Vergleiche laufen dann ueber die echte Benutzer-ID
-// (uploadedBy/reviewedBy speichern sie wie bisher als String).
-// Lokal (jedes andere Profil) bleibt der Demo-Flow exakt wie bisher:
-// userId-Parameter + DEMO_USERS. Die endgueltige Zuordnung realer
-// Benutzer zu Role Collections passiert im BTP-Cockpit (Account-Tag,
-// siehe LOCAL_RUN.md Abschnitt "BTP-Deployment") und ist hier bewusst
-// NICHT vorgetaeuscht.
+// --- Production (BTP): identity from the JWT instead of demo parameter --------
+// ONLY active in the production profile (package.json: cds.requires
+// [production] with auth kind "xsuaa"). There, only the logged-in
+// BTP user counts: ID = login (req.user.id), role = the business role assigned
+// to them via role collection (role templates in
+// xs-security.json: Erfasser/Pruefer/Freigeber/Einkaeufer). The
+// userId parameter of the actions has no effect in the production profile.
+// The four-eyes comparisons then run on the real user ID
+// (uploadedBy/reviewedBy store it as a string, as before).
+// Locally (any other profile), the demo flow stays exactly as before:
+// userId parameter + DEMO_USERS. The final assignment of real
+// users to role collections happens in the BTP cockpit (account tag,
+// see LOCAL_RUN.md section "BTP-Deployment") and is deliberately
+// NOT faked here.
 const IS_PRODUCTION = (cds.env.profiles || []).includes('production');
 const BUSINESS_ROLES = ['Erfasser', 'Pruefer', 'Freigeber', 'Einkaeufer'];
 
@@ -51,7 +51,7 @@ function actorFromJwt(req) {
   if (!u || !u.id || u.id === 'anonymous') return null;
   let role = null;
   for (const r of BUSINESS_ROLES) {
-    try { if (u.is(r)) { role = r; break; } } catch { /* Rolle nicht pruefbar -> keine Rolle */ }
+    try { if (u.is(r)) { role = r; break; } } catch { /* Role cannot be checked -> no role */ }
   }
   if (!role) return null;
   return { id: String(u.id), name: String(u.id), role };
@@ -67,9 +67,9 @@ function unknownActorMessage(userId) {
     : `Unbekannter Demo-Benutzer "${userId || ''}". Bitte im UI einen Demo-Benutzer wählen (USER01–USER04).`;
 }
 
-// Prueft Benutzer + Rolle. Bei Verletzung: req.reject wirft sofort (anders
-// als req.error, das Fehler nur sammelt und die Ausfuehrung weiterlaufen
-// liesse) – so wird garantiert, dass kein Schritt "aus Versehen" durchlaeuft.
+// Checks user + role. On violation: req.reject throws immediately (unlike
+// req.error, which only collects errors and would let execution continue
+// ) – this guarantees that no step runs through "by accident".
 function requireRole(req, userId, role, stepLabel) {
   const user = resolveActor(req, userId);
   if (!user) {
@@ -85,52 +85,52 @@ function requireRole(req, userId, role, stepLabel) {
 module.exports = cds.service.impl(async function () {
   const { PurchaseRequests, PurchaseRequestItems, EmailInbox, SourceDocuments, DemoUsers } = this.entities;
 
-  // --- Draft-aware Lookup ---------------------------------------------------
-  // PurchaseRequests ist @odata.draft.enabled: per POST neu angelegte Saetze
-  // liegen bis zur Aktivierung in der Draft-Tabelle, nicht in der aktiven.
-  // Die Custom Actions muessen daher zuerst in der aktiven Entitaet suchen
-  // und auf die Drafts-Entitaet zurueckfallen — und Reads/Updates gegen die
-  // Tabelle ausfuehren, in der der Satz tatsaechlich liegt (Kopf + Positionen).
+  // --- Draft-aware lookup ---------------------------------------------------
+  // PurchaseRequests is @odata.draft.enabled: records newly created via POST
+  // lie in the draft table until activation, not in the active one.
+  // The custom actions must therefore search first in the active entity
+  // and fall back to the drafts entity — and execute reads/updates against the
+  // table in which the record actually lies (header + items).
   const findRequest = async (requestID) => {
     const active = await SELECT.one.from(PurchaseRequests, requestID);
     if (active) return { request: active, header: PurchaseRequests, items: PurchaseRequestItems, draftUUID: null };
     const draft = await SELECT.one.from(PurchaseRequests.drafts, requestID);
     if (draft) return {
       request: draft, header: PurchaseRequests.drafts, items: PurchaseRequestItems.drafts,
-      // Draft-Positionen brauchen die DraftUUID der DraftAdministrativeData des Kopfs
+      // Draft items need the DraftUUID of the DraftAdministrativeData of the header
       draftUUID: draft.DraftAdministrativeData_DraftUUID,
     };
     return { request: null, header: PurchaseRequests, items: PurchaseRequestItems, draftUUID: null };
   };
 
-  // --- FE-Object-Page: leere Bestell-Tabellen statt 404 ---------------------
-  // Die FE-Object-Page bindet die Tabellen der Bestell-Facets ueber die
-  // Pfade PurchaseRequests(...)/purchaseOrder/items und .../returnLines –
-  // auch dann, wenn der Bestell-Abschnitt per @UI.Hidden (poFacetHidden)
-  // ausgeblendet ist: @UI.Hidden steuert in UI5 1.120 nur die Sichtbarkeit,
-  // die Tabellen-Bindings laden trotzdem (per Browser-Trace verifiziert;
-  // @UI.Hidden auf dem CollectionFacet wie auch auf den einzelnen
-  // ReferenceFacets verhindert die Requests nicht).
-  // Existiert zum Antrag keine Bestellung, antwortet der generische
-  // Handler auf diese Collection-Reads ueber die leere 1:1-Navigation mit
-  // 404 (der Read auf .../purchaseOrder selbst liefert 204, $expand
-  // liefert 200 mit null) – und das V4-Modell zeigt dafuer den
-  // Fehlerdialog "Not Found".
-  // (Im Draft-Kontext lautet req.path entsprechend
-  // "...PurchaseRequests.drafts/purchaseOrder/..." – die Regex deckt
-  // beide Varianten ab.)
-  // Darum wird hier VOR dem generischen Handler geprueft: Laeuft der Read
-  // ueber die Bestell-Navigation UND hat der adressierte Antrag
-  // nachweislich keine Bestellung (aktive Instanz ohne poNumber, oder ein
-  // noch nie aktivierter Draft – der kann keine persistierte Bestellung
-  // haben), ist die korrekte Collection-Antwort die leere Menge.
-  // Alle anderen Reads (Bestellung vorhanden, Direktzugriff auf die
-  // Entitaetsmenge, unbekannte ID auf der aktiven Entitaet) laufen
-  // unveraendert in den generischen Handler – inkl. seines 404 fuer
-  // wirklich nicht existierende Saetze. (Ein reaktives Abfangen des 404
-  // per try/catch um next() funktioniert nicht: Nach dem Reject des
-  // generischen Handlers liefert die Lookup-Query im selben Request-
-  // Kontext kein Ergebnis mehr – darum die Vorab-Pruefung.)
+  // --- FE object page: empty purchase order tables instead of 404 -------------
+  // The FE object page binds the tables of the purchase order facets via the
+  // paths PurchaseRequests(...)/purchaseOrder/items and .../returnLines –
+  // even when the purchase order section is hidden via @UI.Hidden (poFacetHidden)
+  // : @UI.Hidden in UI5 1.120 only controls visibility,
+  // the table bindings load anyway (verified via browser trace;
+  // @UI.Hidden on the CollectionFacet as well as on the individual
+  // ReferenceFacets does not prevent the requests).
+  // If no purchase order exists for the request, the generic
+  // handler answers these collection reads via the empty 1:1 navigation with
+  // 404 (the read on .../purchaseOrder itself returns 204, $expand
+  // returns 200 with null) – and the V4 model shows the
+  // error dialog "Not Found" for that.
+  // (In the draft context, req.path is accordingly
+  // "...PurchaseRequests.drafts/purchaseOrder/..." – the regex covers
+  // both variants.)
+  // Therefore, a check is made here BEFORE the generic handler: if the read runs
+  // via the purchase order navigation AND the addressed request
+  // provably has no purchase order (active instance without poNumber, or a
+  // draft never yet activated – which cannot have a persisted purchase order
+  // ), the correct collection response is the empty set.
+  // All other reads (purchase order present, direct access to the
+  // entity set, unknown ID on the active entity) run
+  // unchanged into the generic handler – incl. its 404 for
+  // records that really do not exist. (Reactively catching the 404
+  // via try/catch around next() does not work: after the reject of the
+  // generic handler, the lookup query in the same request
+  // context returns no result anymore – hence the pre-check.)
   this.on('READ', ['PurchaseOrderItems', 'PurchaseOrderReturnLines'], async (req, next) => {
     const viaPoNavigation = /^ScanToPoService\.PurchaseRequests(\.drafts)?\/purchaseOrder\/(items|returnLines)$/.test(req.path || '');
     const key = req.params && req.params[0];
@@ -141,14 +141,14 @@ module.exports = cds.service.impl(async function () {
     return next();
   });
 
-  // --- Default-Werte fuer neu angelegte Antraege (v. a. FE "New Object") -----
-  // Die Fiori-Elements-Anlage startet mit fast leeren Feldern; ohne Defaults
-  // landet der Antrag ohne Nummer/Datum/Quelle in der Liste. Darum fuellt der
-  // Server leere Felder beim Anlegen (NEW = Draft-Anlage, CREATE = direkte
-  // Anlage) und sicherheitshalber noch einmal bei der Aktivierung (SAVE).
-  // Es werden NUR leere Felder gefuellt – Benutzereingaben und die Werte der
-  // Extraktions-Pipeline (Upload/Foto/E-Mail) gewinnen immer, weil sie nach
-  // der Anlage per UPDATE ueberschrieben werden bzw. schon im Payload stehen.
+  // --- Default values for newly created requests (esp. FE "New Object") -----
+  // The Fiori Elements creation starts with almost empty fields; without defaults
+  // the request would land in the list without number/date/source. Therefore the
+  // server fills empty fields at creation (NEW = draft creation, CREATE = direct
+  // creation) and, to be safe, once again at activation (SAVE).
+  // ONLY empty fields are filled – user input and the values of the
+  // extraction pipeline (upload/photo/e-mail) always win, because they are overwritten
+  // after creation via UPDATE or are already in the payload.
   const STORE_BY_PLANT = {
     '1000': 'Filiale Zürich HB (Beispiel)',
     '2000': 'Filiale Winterthur (Beispiel)',
@@ -156,8 +156,8 @@ module.exports = cds.service.impl(async function () {
     '4000': 'Filiale Luzern (Beispiel)'
   };
 
-  // Naechste freie Angebotsnummer im Format ANG-<Jahr>-<NNNN>: Maximum der
-  // laufenden Nummern des Jahres ueber aktive Antraege UND Drafts + 1.
+  // Next free quote number in format ANG-<year>-<NNNN>: maximum of
+  // the current numbers of the year across active requests AND drafts + 1.
   const nextQuoteNumber = async () => {
     const year = new Date().getFullYear();
     const prefix = `ANG-${year}-`;
@@ -186,11 +186,11 @@ module.exports = cds.service.impl(async function () {
     if (!data.quoteNumber) data.quoteNumber = await nextQuoteNumber();
   };
 
-  // Hinweis aus der Verifikation: Die Events feuern bei der Draft-Anlage
-  // auf der DRAFT-Entitaet (PurchaseRequests.drafts), bei direkten Anlagen
-  // und der Aktivierung auf der aktiven Entitaet – darum wird der Handler
-  // fuer beide Ziele registriert. Er ist idempotent (fuellt nur Leeres),
-  // Mehrfachaufrufe (NEW + CREATE bei der Draft-Anlage) sind harmlos.
+  // Note from verification: the events fire at draft creation
+  // on the DRAFT entity (PurchaseRequests.drafts), at direct creations
+  // and activation on the active entity – therefore the handler is
+  // registered for both targets. It is idempotent (only fills empty fields),
+  // multiple calls (NEW + CREATE at draft creation) are harmless.
   this.before(['NEW', 'CREATE', 'SAVE'], 'PurchaseRequests', async (req) => {
     await applyCreateDefaults(req.data);
   });
@@ -198,36 +198,36 @@ module.exports = cds.service.impl(async function () {
     await applyCreateDefaults(req.data);
   });
 
-  // --- Positions-PATCH: Server bleibt Autoritaet (Inline-Editierung) -------
-  // Das Freestyle-UI speichert Mengen-/Preis-Korrekturen per PATCH auf den
-  // Positionen (Update-Gruppe "itemChanges", Submit per Button "Änderungen
-  // speichern"). Damit der Server – nicht das UI – die Wahrheit besitzt:
-  //  1) Die Positionssumme wird bei jeder Mengen-/Preis-Aenderung hier neu
-  //     aus Menge x Einzelpreis berechnet (ein vom Client mitgeschickter
-  //     totalPrice-Wert wird ueberschrieben).
-  //  2) Bei einer Mengen-Aenderung wird die Verpackungseinheit aus dem
-  //     Materialstamm geprueft – exakt die Katalog-Regel 221 des BAPI-Mock
-  //     (mock-po.js, gleiche Meldung). Verstoßt die neue Menge dagegen,
-  //     wird der PATCH mit 400 abgelehnt; im $batch-Changeset des UI
-  //     rollt damit die ganze Speicherung zurueck (DB unveraendert), das
-  //     UI zeigt die deutsche Meldung und verwirft die Eingaben.
-  //  3) Nach jedem Positions-UPDATE wird der Gesamtbetrag des Kopfs aus
-  //     den Positionen neu summiert (Kopf-Summe kommt vom Server, nicht
-  //     aus dem UI).
-  // Registriert fuer die aktive Entitaet UND ihre Draft-Variante wie bei
-  // den Default-Werten oben (FE-App editiert ueber Drafts). Andere
-  // Feld-Aenderungen (z. B. confirmed per confirmItem-UPDATE) laufen
-  // unveraendert durch: Ohne quantity/unitPrice im Payload greift weder
-  // Nachrechnen noch die Verpackungs-Pruefung.
+  // --- Item PATCH: server remains the authority (inline editing) -------
+  // The Freestyle UI saves quantity/price corrections via PATCH on the
+  // items (update group "itemChanges", submit via button "Save changes"
+  // ). So that the server – not the UI – owns the truth:
+  //  1) The item total is recalculated here on every quantity/price change
+  //     from quantity x unit price (a totalPrice value sent by the client
+  //     is overwritten).
+  //  2) On a quantity change, the packaging unit from the
+  //     material master is checked – exactly catalogue rule 221 of the BAPI mock
+  //     (mock-po.js, same message). If the new quantity violates it,
+  //     the PATCH is rejected with 400; in the $batch changeset of the UI
+  //     the whole save is thereby rolled back (DB unchanged), the
+  //     UI shows the German message and discards the entries.
+  //  3) After every item UPDATE, the total amount of the header is
+  //     re-summed from the items (header total comes from the server, not
+  //     from the UI).
+  // Registered for the active entity AND its draft variant, as with
+  // the default values above (FE app edits via drafts). Other
+  // field changes (e.g. confirmed via confirmItem UPDATE) run
+  // through unchanged: without quantity/unitPrice in the payload, neither
+  // recalculation nor the packaging check applies.
   const itemIdOf = (req) => {
     if (req.data && req.data.ID) return req.data.ID;
     const params = Array.isArray(req.params) ? req.params : [];
     const last = params[params.length - 1];
     return last && last.ID ? last.ID : null;
   };
-  // Verpackungseinheit (Katalog-Regel 221) als reine Funktion – geteilt
-  // vom PATCH-Pfad (checkItemUpdate) und von der Aktion correctItems.
-  // Liefert die deutsche Fehlermeldung oder null.
+  // Packaging unit (catalogue rule 221) as a pure function – shared
+  // by the PATCH path (checkItemUpdate) and by the action correctItems.
+  // Returns the German error message or null.
   const packSizeError = (item, qty) => {
     if (!item || !item.materialNumber || !Number.isFinite(qty)) return null;
     const mat = masterdata.MATERIALS[item.materialNumber];
@@ -267,29 +267,29 @@ module.exports = cds.service.impl(async function () {
   };
   this.before('UPDATE', PurchaseRequestItems, (req) => checkItemUpdate(req, PurchaseRequestItems));
   this.before('UPDATE', PurchaseRequestItems.drafts, (req) => checkItemUpdate(req, PurchaseRequestItems.drafts));
-  // After-Handler erhalten (data, req) – data ist hier nur die Anzahl
-  // betroffener Zeilen; die eigentliche Request steckt im 2. Argument.
+  // After handlers receive (data, req) – data here is only the number
+  // of affected rows; the actual request is in the 2nd argument.
   this.after('UPDATE', PurchaseRequestItems, (data, req) => recalcRequestTotal(req, PurchaseRequestItems, PurchaseRequests));
   this.after('UPDATE', PurchaseRequestItems.drafts, (data, req) => recalcRequestTotal(req, PurchaseRequestItems.drafts, PurchaseRequests.drafts));
 
-  // --- Gemeinsame Extraktions-Pipeline aller drei Eingangskanaele ----------
-  // PDF-Upload, Foto (clientseitig aufgenommen, hier zu PDF gemerged, F1c)
-  // und E-Mail-Import schreiben ueber dieselbe Funktion in Kopf + Positionen.
+  // --- Shared extraction pipeline of all three intake channels ----------
+  // PDF upload, photo (captured client-side, merged here into a PDF, F1c)
+  // and e-mail import write via the same function into header + items.
   // channel: 'PDF' | 'Photo' | 'Email'; variant: 'retail' | 'bakery'.
   const doExtract = async (requestID, { fileName, channel, pageCount, variant }, user) => {
     const result = doxMock.extract(fileName, {
       variant, photo: channel === 'Photo', pageCount,
     });
-    // Zahlen-Disziplin: Alle Betraege/Mengen/Konfidenzen werden hier
-    // zentral auf echte Zahlen normalisiert, BEVOR sie persistiert
-    // werden (Absicherung fuer alle Eingangskanaele; die Mock-Werte
-    // sind bereits numerisch). Der tatsaechliche NaN-Fehler der Anzeige
-    // lag NICHT hier, sondern im UI: Ohne targetType 'any' formatiert
-    // das OData-V4-Modell Decimal-Werte vor dem Custom-Formatter im
-    // Anzeige-Locale vor ("1,312.00"), woran Number() scheitert –
-    // behoben in den Views (siehe List.view.xml). Faellt eine
-    // Positionssumme aus (kein endlicher Wert), wird sie hier aus
-    // Menge x Einzelpreis nachgerechnet.
+    // Number discipline: all amounts/quantities/confidence values are
+    // normalised centrally here to real numbers BEFORE they are persisted
+    // (safeguard for all intake channels; the mock values
+    // are already numeric). The actual NaN error of the display
+    // was NOT here, but in the UI: without targetType 'any', the
+    // OData V4 model pre-formats decimal values before the custom formatter in the
+    // display locale ("1,312.00"), on which Number() fails –
+    // fixed in the views (see List.view.xml). If an
+    // item total is missing (not a finite value), it is recalculated here from
+    // quantity x unit price.
     const numOr = (v, fallback) => {
       if (v === null || v === undefined || v === '') return fallback;
       const n = Number(v);
@@ -306,19 +306,19 @@ module.exports = cds.service.impl(async function () {
     const { header, items: itemsEntity, draftUUID } = await findRequest(requestID);
     await UPDATE(header, requestID).with({
       ...result.header,
-      // Lieferantennummer aus dem (Mock-)Lieferantenstamm ergaenzen,
-      // wenn die Extraktion keine liefert (DOX kennt nur den Namen).
+      // Supplement the supplier number from the (mock) supplier master,
+      // if the extraction provides none (DOX only knows the name).
       supplierId: result.header.supplierId || masterdata.supplierIdFor(result.header.supplierName),
       sourceFileName: fileName,
       sourceType: channel,
       pageCount: result.pages,
       extractionRaw: JSON.stringify(result.raw),
       status: 'Entwurf',
-      // NEU-Markierung: jeder Antrag, der ueber einen Eingangskanal
-      // (Upload/Foto/E-Mail-Import) entsteht, wird in der Liste als NEU
-      // gezeigt, bis er in der Detailansicht geoeffnet wird (markSeen).
+      // NEW flag: every request that arises via an intake channel
+      // (upload/photo/e-mail import) is shown in the list as NEW
+      // until it is opened in the detail view (markSeen).
       isNew: true,
-      // Workflow zuruecksetzen: neue Extraktion = neuer Durchlauf der Kette
+      // Reset workflow: new extraction = new run through the chain
       uploadedBy: user.id, uploadedAt: new Date().toISOString(),
       reviewedBy: null, reviewedAt: null,
       releasedBy: null, releasedAt: null,
@@ -344,14 +344,14 @@ module.exports = cds.service.impl(async function () {
     };
   };
 
-  // --- Datei-Guard + Original-Beleg (Task D) --------------------------------
-  // Sanity-Guard fuer Uploads mit echten Bytes (PDF/Foto): Whitelist
-  // PDF/JPG/PNG ueber die Magic Bytes (NICHT ueber die Endung – eine
-  // umbenannte Textdatei wird erkannt) und Groessenlimit 10 MB. Das ist
-  // eine Typ-/Groessen-Pruefung, KEIN Virenscan; produktiv gehoert der
-  // SAP Malware Scanning Service vor die Ablage (LOCAL_RUN.md §7).
-  // Beispiele und E-Mail-Mock senden keine Bytes und sind ausgenommen
-  // (vertrauenswuerdige Demo-Assets).
+  // --- File guard + original document (Task D) --------------------------------
+  // Sanity guard for uploads with real bytes (PDF/photo): whitelist
+  // PDF/JPG/PNG via the magic bytes (NOT via the extension – a
+  // renamed text file is detected) and size limit 10 MB. This is
+  // a type/size check, NOT a virus scan; in production the
+  // SAP Malware Scanning Service belongs in front of storage (LOCAL_RUN.md §7).
+  // Examples and the e-mail mock send no bytes and are exempt
+  // (trusted demo assets).
   const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
   const detectUploadType = (buf) => {
     if (buf.length >= 5 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46 && buf[4] === 0x2D) return 'application/pdf'; // %PDF-
@@ -372,20 +372,20 @@ module.exports = cds.service.impl(async function () {
     }
     return { ok: true, buf, mime };
   };
-  // Draft eines abgelehnten Uploads entsorgen, damit KEIN Antrag
-  // zurueckbleibt. Laeuft NACH der Antwort in eigenem Kontext
-  // (cds.spawn) als Roh-SQL direkt auf der DB-Schicht (cds.db), jede
-  // Anweisung einzeln committet. Warum so umstaendlich (alles per
-  // Headless-/API-Tests nachgemessen):
-  //  - Loeschen in der Request-Transaktion wuerde das req.reject per
-  //    Rollback rueckgaengig machen.
-  //  - Ein verschachteltes this.tx() INNERHALB der Request-Transaktion
-  //    blockiert auf SQLite (DELETE hing).
-  //  - Auch ein Service-Tx nach der Antwort hing an der ZWEITEN
-  //    Schreibanweisung; die DB-Schicht mit Einzel-Commits laeuft.
-  // Positionen/Admin-Daten der Extraktion existieren zu diesem
-  // Zeitpunkt noch nicht (Guard laeuft vor der Extraktion); geloescht
-  // werden Draft-Kopf, evtl. Draft-Positionen und die Admin-Zeile.
+  // Discard the draft of a rejected upload, so that NO request
+  // remains. Runs AFTER the response in its own context
+  // (cds.spawn) as raw SQL directly on the DB layer (cds.db), each
+  // statement committed individually. Why so cumbersome (all measured via
+  // headless/API tests):
+  //  - Deleting in the request transaction would undo the req.reject via
+  //    rollback.
+  //  - A nested this.tx() INSIDE the request transaction
+  //    blocks on SQLite (DELETE hung).
+  //  - A service tx after the response also hung on the SECOND
+  //    write statement; the DB layer with individual commits works.
+  // Items/admin data of the extraction do not exist at this
+  // point yet (guard runs before extraction); deleted
+  // are the draft header, any draft items and the admin row.
   const discardDraft = (requestID, draftUUID) => {
     const attempt = async (n) => {
       try {
@@ -403,13 +403,13 @@ module.exports = cds.service.impl(async function () {
     setTimeout(() => { attempt(0); }, 250);
   };
 
-  // --- F1/F1a: Upload (PDF oder Foto) + Extraktion --------------------------
-  // Nur Rolle Erfasser. Ohne userId gilt USER01 (Anna Erfasser).
+  // --- F1/F1a: Upload (PDF or photo) + extraction --------------------------
+  // Role Erfasser only. Without userId, USER01 (Anna Erfasser) applies.
   this.on('uploadAndExtract', async (req) => {
     const { requestID, fileName, sourceType, pageCount, userId, variant, fileContent } = req.data;
     const user = requireRole(req, userId || 'USER01', 'Erfasser', 'Upload / Extraktion');
-    // Datei-Guard VOR der Extraktion: Bei Ablehnung wird der (vom UI
-    // bereits angelegte) Draft verworfen – es bleibt kein Antrag zurueck.
+    // File guard BEFORE extraction: on rejection, the draft (already
+    // created by the UI) is discarded – no request remains.
     let upload = null;
     if (fileContent) {
       upload = checkUpload(fileContent);
@@ -420,28 +420,28 @@ module.exports = cds.service.impl(async function () {
       }
     }
     const channel = sourceType === 'Photo' ? 'Photo' : 'PDF';
-    // variant waehlt das Beispiel-Szenario des Mock-DOX ('retail' = Standard)
+    // variant selects the sample scenario of the mock DOX ('retail' = default)
     const v = ['retail', 'problems', 'expired', 'opening', 'bakery'].includes(variant) ? variant : 'retail';
     const result = await doExtract(requestID, { fileName, channel, pageCount, variant: v }, user);
-    // Draft-Aktivierung (Fix "Antrag nach Uebernehmen unsichtbar"):
-    // Das UI legt den Antrag per POST auf der draft-faehigen Entitaet an
-    // -> er liegt als DRAFT (IsActiveEntity=false) in der Draft-Tabelle.
-    // Die Listen-Query liefert aber nur AKTIVE Instanzen; ohne
-    // Aktivierung blieb der extrahierte Antrag unsichtbar (Erfolgs-
-    // meldung im UI, aber keine neue Zeile). Nach abgeschlossener
-    // Extraktion wird der Draft daher hier aktiviert ('SAVE' ist die
-    // programmatische Draft-Aktivierung von CAP). Erkennungsmerkmal
-    // Draft: findRequest liefert eine draftUUID (bei aktiven Instanzen
-    // null) – die programmatische READ-Antwort enthaelt IsActiveEntity
-    // nicht als Feld. Der E-Mail-Import braucht die Aktivierung nicht:
-    // er INSERTet programmatisch und landet direkt in der aktiven
-    // Tabelle.
+    // Draft activation (fix "Request invisible after applying"):
+    // The UI creates the request via POST on the draft-enabled entity
+    // -> it lies as a DRAFT (IsActiveEntity=false) in the draft table.
+    // The list query, however, only returns ACTIVE instances; without
+    // activation the extracted request stayed invisible (success
+    // message in the UI, but no new row). After completed
+    // extraction, the draft is therefore activated here ('SAVE' is the
+    // programmatic draft activation of CAP). Identifying feature
+    // draft: findRequest returns a draftUUID (for active instances
+    // null) – the programmatic READ response does not contain IsActiveEntity
+    // as a field. The e-mail import does not need the activation:
+    // it INSERTs programmatically and lands directly in the active
+    // table.
     const found = await findRequest(requestID);
     if (found.request && found.draftUUID) {
       await this.tx(req).send('SAVE', PurchaseRequests, { ID: requestID, IsActiveEntity: false });
     }
-    // Original-Beleg zur (jetzt aktiven) Anforderung ablegen (Task D):
-    // Die Detailansicht verlinkt ihn ueber die Media-URL des Service.
+    // Store the original document for the (now active) request (Task D):
+    // The detail view links it via the media URL of the service.
     if (upload) {
       await UPSERT.into(SourceDocuments).entries({
         requestID, fileName, mimeType: upload.mime,
@@ -451,11 +451,11 @@ module.exports = cds.service.impl(async function () {
     return result;
   });
 
-  // --- E-Mail-Eingang: Postfach lesen + Angebot importieren -----------------
+  // --- E-mail intake: read mailbox + import quote -----------------
   this.on('READ', EmailInbox, () => mailMock.list());
 
-  // Nur Rolle Erfasser. Legt einen neuen Antrag an und laesst den Anhang
-  // durch dieselbe Pipeline laufen (Quelle = Email). Kein Doppelimport.
+  // Role Erfasser only. Creates a new request and runs the attachment
+  // through the same pipeline (source = Email). No double import.
   this.on('importEmail', async (req) => {
     const { emailId, userId } = req.data;
     const user = requireRole(req, userId || 'USER01', 'Erfasser', 'E-Mail importieren');
@@ -477,8 +477,8 @@ module.exports = cds.service.impl(async function () {
     };
   });
 
-  // --- Pflicht-Bestaetigung einer Position mit Confidence < 0.80 -----------
-  // Nur Rolle Pruefer.
+  // --- Mandatory confirmation of an item with confidence < 0.80 -----------
+  // Role Pruefer only.
   this.on('confirmItem', async (req) => {
     const { requestID, itemID, userId } = req.data;
     requireRole(req, userId, 'Pruefer', 'Position bestätigen');
@@ -490,14 +490,14 @@ module.exports = cds.service.impl(async function () {
     return 'Bestaetigt';
   });
 
-  // --- Inline-Korrektur der Positionen (Freestyle-Detail) ------------------
-  // Speichern der Inline-Editierung als Aktion statt Positions-PATCH
-  // (Begruendung im CDS-Kommentar zu correctItems). Der Server bleibt die
-  // Autoritaet: Status-Gate (nur Entwurf), Zugehoerigkeit der Positionen,
-  // Verpackungseinheit (Regel 221, dieselbe Meldung wie im PATCH-Pfad),
-  // Positionssummen und Kopfsumme werden hier neu berechnet. Alle
-  // UPDATEs laufen in der Request-Transaktion – ein req.reject rollt
-  // die gesamte Korrektur zurueck (DB unveraendert).
+  // --- Inline correction of the items (Freestyle detail) ------------------
+  // Saving the inline editing as an action instead of an item PATCH
+  // (rationale in the CDS comment on correctItems). The server remains the
+  // authority: status gate (only Entwurf), belonging of the items,
+  // packaging unit (rule 221, same message as in the PATCH path),
+  // item totals and header total are recalculated here. All
+  // UPDATEs run in the request transaction – a req.reject rolls
+  // the entire correction back (DB unchanged).
   this.on('correctItems', async (req) => {
     const { requestID, corrections } = req.data;
     const { request, header, items: itemsEntity } = await findRequest(requestID);
@@ -527,12 +527,12 @@ module.exports = cds.service.impl(async function () {
     return `Positionen korrigiert – neuer Gesamtbetrag CHF ${total}`;
   });
 
-  // --- F7: Validierung + Status -------------------------------------------
-  // Nur Rolle Pruefer; Erfasser != Pruefer (Vier-Augen). Blockiert, solange
-  // Positionen mit Confidence < 0.80 nicht einzeln bestaetigt sind oder die
-  // Summen (Positionen vs. Kopf) nicht uebereinstimmen.
-  // Die Logik liegt in doMarkReviewed, damit die ungebundene Aktion und der
-  // gebundene Fiori-Elements-Wrapper exakt denselben Code ausfuehren.
+  // --- F7: Validation + status -------------------------------------------
+  // Role Pruefer only; Erfasser != Pruefer (four-eyes). Blocks as long as
+  // items with confidence < 0.80 are not individually confirmed or the
+  // totals (items vs. header) do not match.
+  // The logic lies in doMarkReviewed, so that the unbound action and the
+  // bound Fiori Elements wrapper execute exactly the same code.
   const doMarkReviewed = async (req, requestID, userId) => {
     const user = requireRole(req, userId, 'Pruefer', 'Als geprüft markieren');
     const { request, header, items: itemsEntity } = await findRequest(requestID);
@@ -572,17 +572,17 @@ module.exports = cds.service.impl(async function () {
 
   this.on('markReviewed', async (req) => doMarkReviewed(req, req.data.requestID, req.data.userId));
 
-  // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
-  // Erfolgsmeldung per req.info: CAP liefert sie im sap-messages-Header
-  // aus und Fiori Elements zeigt sie als Meldung an – ohne sie bleibt ein
-  // erfolgreicher Aktionsklick in der FE-App stumm (nur Refresh).
+  // Bound wrapper for Fiori Elements (same logic, ID from the path).
+  // Success message via req.info: CAP delivers it in the sap-messages header
+  // and Fiori Elements shows it as a message – without it, a
+  // successful action click in the FE app stays silent (only refresh).
   this.on('markReviewedBound', 'PurchaseRequests', async (req) => {
     const res = await doMarkReviewed(req, req.params[0].ID, req.data.userId);
     req.info(200, 'Antrag wurde als geprüft markiert.');
     return res;
   });
 
-  // Nur Rolle Freigeber; Pruefer != Freigeber (Vier-Augen).
+  // Role Freigeber only; Pruefer != Freigeber (four-eyes).
   const doRelease = async (req, requestID, userId) => {
     const user = requireRole(req, userId, 'Freigeber', 'Freigeben');
     const { request, header } = await findRequest(requestID);
@@ -600,27 +600,27 @@ module.exports = cds.service.impl(async function () {
 
   this.on('release', async (req) => doRelease(req, req.data.requestID, req.data.userId));
 
-  // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
-  // Erfolgsmeldung per req.info (sap-messages) – siehe markReviewedBound.
+  // Bound wrapper for Fiori Elements (same logic, ID from the path).
+  // Success message via req.info (sap-messages) – see markReviewedBound.
   this.on('releaseBound', 'PurchaseRequests', async (req) => {
     const res = await doRelease(req, req.params[0].ID, req.data.userId);
     req.info(200, 'Antrag wurde freigegeben.');
     return res;
   });
 
-  // --- F9/F10/F11: PO anlegen per BAPI_PO_CREATE1 (Mock, idempotent) --------
-  // Einzige Vorbedingung: Status "Freigegeben". Die Freigabe ist das
-  // kontrollierte Gate; danach darf jeder Demo-Benutzer die Bestellung
-  // anlegen (keine Rollenprüfung mehr) – aufgezeichnet wird poCreatedBy.
-  // Antwort enthaelt die komplette BAPI-RETURN-Tabelle (auch im Fehlerfall,
-  // Status bleibt dann "Freigegeben").
-  // Angelegte Bestellung persistieren (Kopf + Positionen + RETURN), damit
-  // beide UIs die komplette BAPI-Sicht jederzeit ueber die Navigation
-  // PurchaseRequests/purchaseOrder lesen koennen – nicht nur im
-  // Aktions-Ergebnis. Der Liefertermin der Position kommt aus der
-  // POSCHEDULE-Zeile; die X-Strukturen werden nicht persistiert (reine
-  // Uebergabe-Flags). Schreibt direkt auf das Persistenz-Modell
-  // (scan2po.*), unabhaengig von Draft-/Aktiv-Tabellen des Antrags.
+  // --- F9/F10/F11: Create PO via BAPI_PO_CREATE1 (mock, idempotent) --------
+  // Only precondition: status "Freigegeben". The release is the
+  // controlled gate; after that, any demo user may create the purchase order
+  // (no more role check) – poCreatedBy is recorded.
+  // Response contains the complete BAPI RETURN table (also in the error case,
+  // status then stays "Freigegeben").
+  // Persist the created purchase order (header + items + RETURN), so that
+  // both UIs can read the complete BAPI view at any time via the navigation
+  // PurchaseRequests/purchaseOrder – not only in the
+  // action result. The delivery date of the item comes from the
+  // POSCHEDULE line; the X structures are not persisted (pure
+  // transfer flags). Writes directly to the persistence model
+  // (scan2po.*), independently of the draft/active tables of the request.
   const persistPurchaseOrder = async (requestID, result, actorId) => {
     const db = cds.entities('scan2po');
     const h = result.payload.POHEADER;
@@ -660,7 +660,7 @@ module.exports = cds.service.impl(async function () {
     }
     const { request, header, items: itemsEntity } = await findRequest(requestID);
     if (!request) return req.error(404, `PurchaseRequest ${requestID} nicht gefunden`);
-    if (request.poNumber) // F11 Idempotenz
+    if (request.poNumber) // F11 idempotency
       return {
         poNumber: request.poNumber, EXPURCHASEORDER: request.poNumber,
         status: request.status,
@@ -680,10 +680,10 @@ module.exports = cds.service.impl(async function () {
     const items = await SELECT.from(itemsEntity).where({ parent_ID: requestID });
     const result = poMock.create(request, items, user.id);
     if (!result.ok) {
-      // Mindestens eine RETURN-Zeile Typ 'E': keine Anlage. Der Status bleibt
-      // bewusst "Freigegeben", damit der Antrag korrigiert (Positionen sind
-      // auch im Status Freigegeben editierbar) und die Anlage wiederholt
-      // werden kann. poError zeigt die erste E-Meldung.
+      // At least one RETURN line of type 'E': no creation. The status deliberately
+      // stays "Freigegeben", so that the request can be corrected (items are
+      // editable also in status Freigegeben) and creation can be repeated
+      // . poError shows the first E message.
       await UPDATE(header, requestID).with({ poError: result.error });
       return {
         poNumber: null, EXPURCHASEORDER: null, status: request.status,
@@ -706,14 +706,14 @@ module.exports = cds.service.impl(async function () {
 
   this.on('createPurchaseOrder', async (req) => doCreatePurchaseOrder(req, req.data.requestID, req.data.userId));
 
-  // Gebundener Wrapper fuer Fiori Elements (gleiche Logik, ID aus dem Pfad).
-  // Erfolgsmeldung mit der echten Bestellnummer per req.info
-  // (sap-messages). Der blockierte Fall (RETURN-Tabelle mit E-Meldungen)
-  // kommt aus doCreatePurchaseOrder als normales Ergebnis mit
-  // poNumber = null zurueck; fuer die FE-App wird daraus hier ein echter
-  // Fehler mit der ersten Blockier-Meldung, damit FE einen verstaendlichen
-  // Fehlerdialog zeigt statt stumm zu bleiben. (Die Freestyle-App nutzt
-  // weiter die ungebundene Aktion mit der weichen RETURN-Antwort.)
+  // Bound wrapper for Fiori Elements (same logic, ID from the path).
+  // Success message with the real purchase order number via req.info
+  // (sap-messages). The blocked case (RETURN table with E messages)
+  // comes back from doCreatePurchaseOrder as a normal result with
+  // poNumber = null; for the FE app, this becomes a real
+  // error here with the first blocking message, so FE shows an understandable
+  // error dialog instead of staying silent. (The Freestyle app continues
+  // to use the unbound action with the soft RETURN response.)
   this.on('createPurchaseOrderBound', 'PurchaseRequests', async (req) => {
     const res = await doCreatePurchaseOrder(req, req.params[0].ID, req.data.userId);
     if (res && res.poNumber) {
@@ -726,8 +726,8 @@ module.exports = cds.service.impl(async function () {
     return res;
   });
 
-  // --- NEU-Markierung loeschen (Detailansicht wurde geoeffnet) -------------
-  // Keine Rollenpruefung: reine Lesebestaetigung. Idempotent.
+  // --- Clear NEW flag (detail view was opened) -------------
+  // No role check: pure read confirmation. Idempotent.
   this.on('markSeen', async (req) => {
     const { requestID } = req.data;
     const { request, header } = await findRequest(requestID);
@@ -738,16 +738,16 @@ module.exports = cds.service.impl(async function () {
     return 'OK';
   });
 
-  // --- E-Mail-Rueckfrage (Demo-Postausgang) --------------------------------
-  // Aus der Freestyle-Detailansicht: Pruefer & Co. stellen eine Rueckfrage
-  // zum Antrag, ohne die App zu verlassen. Kein echter Versand – die Mail
-  // wird im Postausgang (SentEmails) persistiert und ist in der
-  // Detailansicht unter "Gesendete Rückfragen" sichtbar; Anhaenge
-  // (PDF-Dossier / Excel) werden beim Senden echt generiert und mit den
-  // Bytes abgelegt. In Produktion: Versand ueber Mail-Service/Destination.
+  // --- E-mail inquiry (demo outbox) --------------------------------
+  // From the Freestyle detail view: reviewer & co. ask an inquiry
+  // about the request without leaving the app. No real dispatch – the mail
+  // is persisted in the outbox (SentEmails) and is visible in the
+  // detail view under "Sent inquiries"; attachments
+  // (PDF dossier / Excel) are genuinely generated at send time and stored with the
+  // bytes. In production: dispatch via mail service/destination.
 
-  // Waehlbare Empfaenger: die vier Demo-Benutzer (Adresse aus der
-  // DemoUsers-Tabelle, Fallback aus dem Namen) + Lieferant des Antrags.
+  // Selectable recipients: the four demo users (address from the
+  // DemoUsers table, fallback from the name) + supplier of the request.
   const buildRecipientOptions = async (request) => {
     const options = [];
     const users = await SELECT.from(DemoUsers).orderBy('userId');
@@ -766,9 +766,9 @@ module.exports = cds.service.impl(async function () {
     return options;
   };
 
-  // Alles, was Dossier-PDF und Rueckfragen-Text brauchen: Kopf,
-  // Positionen, getroffene Pruefungen (Ausnahmen-Katalog, nur E/W) und
-  // – falls vorhanden – die persistierte Bestellung inkl. RETURN.
+  // Everything the dossier PDF and inquiry text need: header,
+  // items, triggered checks (exception catalogue, only E/W) and
+  // – if present – the persisted purchase order incl. RETURN.
   const loadDossierData = async (requestID) => {
     const { request, items: itemsEntity } = await findRequest(requestID);
     if (!request) return null;
@@ -791,9 +791,9 @@ module.exports = cds.service.impl(async function () {
   const safeFilePart = (request) =>
     String(request.quoteNumber || request.ID).replace(/[^A-Za-z0-9_-]+/g, '_');
 
-  // Entwurf fuer den Dialog: Betreff + vorbe fuellter Text mit den
-  // Antragsdaten und den getroffenen Fehlern/Warnungen; der Benutzer
-  // ergaenzt seine Frage im Dialog.
+  // Draft for the dialog: subject + pre-filled text with the
+  // request data and the triggered errors/warnings; the user
+  // adds their question in the dialog.
   this.on('prepareInquiry', async (req) => {
     const { requestID, userId } = req.data;
     const data = await loadDossierData(requestID);
@@ -828,9 +828,9 @@ module.exports = cds.service.impl(async function () {
     };
   });
 
-  // Senden = validieren, Anhaenge erzeugen, Mail im Postausgang ablegen.
-  // Keine Rollenpruefung (eine Rueckfrage ist kein Workflow-Schritt),
-  // aber der Absender muss ein bekannter Demo-Benutzer sein.
+  // Send = validate, create attachments, store mail in the outbox.
+  // No role check (an inquiry is not a workflow step),
+  // but the sender must be a known demo user.
   this.on('sendInquiry', async (req) => {
     const { requestID, userId, recipientKeys, extraRecipients, subject, body, attachPdf, attachExcel } = req.data;
     const sender = resolveActor(req, userId);
@@ -849,9 +849,9 @@ module.exports = cds.service.impl(async function () {
     const options = await buildRecipientOptions(request);
     const chosen = options.filter((o) => keys.includes(o.recipientKey))
       .map((o) => ({ display: `${o.name} <${o.email}>` }));
-    // Frei eingegebene Zusatz-Empfaenger (Fiori-Elements-Dialog):
-    // Name optional, E-Mail Pflicht + einfaches Format-Check. Kein
-    // echter Versand – die Mail landet wie alle anderen im Postausgang.
+    // Freely entered additional recipients (Fiori Elements dialog):
+    // Name optional, e-mail mandatory + simple format check. No
+    // real dispatch – the mail lands in the outbox like all others.
     const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
     for (const e of extrasRaw) {
       const email = String((e && e.email) || '').trim();
@@ -863,7 +863,7 @@ module.exports = cds.service.impl(async function () {
     if (!chosen.length)
       return req.error(400, 'Kein gültiger Empfänger gewählt.');
 
-    // Anhaenge echt generieren (gleiche Erzeugung wie der Export-Button).
+    // Genuinely generate attachments (same generation as the export button).
     const attachments = [];
     if (attachPdf) {
       const buf = await dossierPdf.buildDossierPdf(data);
@@ -905,8 +905,8 @@ module.exports = cds.service.impl(async function () {
       (attachments.length ? `, mit ${attachments.length} Anhang/Anhängen.` : '.');
   });
 
-  // Standalone-Export derselben Dossier-Erzeugung (Button in der
-  // Detailansicht): PDF als Base64, der Browser loest den Download aus.
+  // Standalone export of the same dossier generation (button in the
+  // detail view): PDF as Base64, the browser triggers the download.
   this.on('exportRequestPdf', async (req) => {
     const { requestID } = req.data;
     const data = await loadDossierData(requestID);

@@ -1,11 +1,11 @@
-// Modell-Einstieg fuer `cds serve` / `cds watch` (npm start):
-// cds.load('*') liest nur die *.cds-Dateien, die DIREKT in db/, srv/
-// bzw. app/ liegen. Die Fiori-Elements-Annotierungen liegen eine Ebene
-// tiefer (app/fiori-elements/annotations.cds) und wuerden sonst nicht
-// ins servierte Modell (und damit nicht ins $metadata) gelangen.
-// Dieser Index zieht Service-Definition und FE-Annotierungen in ein
-// gemeinsames Modell. Die Freestyle-App liest keine Annotierungen und
-// bleibt davon unberuehrt.
+// Model entry point for `cds serve` / `cds watch` (npm start):
+// cds.load('*') only reads the *.cds files located DIRECTLY in db/, srv/
+// or app/. The Fiori Elements annotations are one level
+// deeper (app/fiori-elements/annotations.cds) and would otherwise not
+// reach the served model (and thus not the $metadata).
+// This index pulls the service definition and FE annotations into a
+// shared model. The Freestyle app reads no annotations and
+// is unaffected by this.
 using from './service';
 using from '../app/fiori-elements/annotations';
 using from '../app/analytics/annotations';

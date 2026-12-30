@@ -1,19 +1,19 @@
 'use strict';
 /**
- * Antragsdossier als PDF (eine bis wenige Seiten, A4): serverseitige
- * Erzeugung mit pdfkit, deutsche Beschriftung, Aufbau wie ein SAP-
- * Belegausdruck (Kopfdaten, Positionen, Pruefungsergebnisse, Ablauf,
- * optional Bestellung mit BAPI-RETURN-Zusammenfassung).
+ * Request dossier as PDF (one to a few pages, A4): server-side
+ * generation with pdfkit, German labels, structured like an SAP
+ * document printout (header data, items, check results, process flow,
+ * optionally the purchase order with a BAPI RETURN summary).
  *
- * Wird an zwei Stellen verwendet:
- *  1) Anhang der E-Mail-Rueckfrage (sendInquiry, Option "PDF-Dossier")
- *  2) Standalone-Export in der Detailansicht ("Als PDF exportieren")
- * In Produktion: Formularausgabe ueber SAP Forms / Adobe Document
- * Services; hier bewusst ein schlanker, abhaengigkeitsarmer Ausdruck.
+ * Used in two places:
+ *  1) Attachment to the e-mail inquiry (sendInquiry, option "PDF dossier")
+ *  2) Standalone export in the detail view ("Export as PDF")
+ * In production: form output via SAP Forms / Adobe Document
+ * Services; here deliberately a lean, low-dependency printout.
  */
 const PDFDocument = require('pdfkit');
 
-/** CHF-Betrag im Schweizer Format: 1'312.00 */
+/** CHF amount in Swiss format: 1'312.00 */
 function chf(v) {
   if (v === null || v === undefined || v === '') return '–';
   return Number(v).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -24,7 +24,7 @@ function qty(v) {
   return Number(v).toLocaleString('de-CH', { maximumFractionDigits: 3 });
 }
 
-/** '2026-12-23' -> '23.12.2026' (ohne Zeitzonen-Arithmetik). */
+/** '2026-12-23' -> '23.12.2026' (without time-zone arithmetic). */
 function fmtDate(v) {
   if (!v) return '–';
   const s = String(v).slice(0, 10);
@@ -44,12 +44,12 @@ const STATUS_TEXT = {
 };
 
 /**
- * Baut das Dossier-PDF und liefert einen Buffer.
+ * Builds the dossier PDF and returns a buffer.
  * @param {object} data
- * @param {object} data.request  Kopf des Antrags (DB-Zeile)
- * @param {Array}  data.items    Positionen (DB-Zeilen)
- * @param {Array}  data.checks   RETURN-Zeilen der Pruefungen (E/W) aus mock-po.runChecks
- * @param {object} [data.po]     Persistierte Bestellung inkl. returnLines (optional)
+ * @param {object} data.request  Header of the request (DB row)
+ * @param {Array}  data.items    Items (DB rows)
+ * @param {Array}  data.checks   RETURN lines of the checks (E/W) from mock-po.runChecks
+ * @param {object} [data.po]     Persisted purchase order incl. returnLines (optional)
  */
 function buildDossierPdf({ request, items, checks, po }) {
   return new Promise((resolve, reject) => {
@@ -59,10 +59,10 @@ function buildDossierPdf({ request, items, checks, po }) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const W = doc.page.width - 100; // nutzbare Breite
+    const W = doc.page.width - 100; // usable width
     const X = 50;
 
-    // --- Kopf -------------------------------------------------------------
+    // --- Header -------------------------------------------------------------
     doc.font('Helvetica-Bold').fontSize(16).text('Antragsdossier', X);
     doc.font('Helvetica').fontSize(9).fillColor('#666666')
       .text('Scan-to-PO · Demo-Ausdruck (kein produktives Dokument) · Erstellt am ' + fmtDateTime(new Date().toISOString()));
@@ -82,7 +82,7 @@ function buildDossierPdf({ request, items, checks, po }) {
       doc.y = Math.max(doc.y, y + 13);
     };
 
-    // --- Kopfdaten ----------------------------------------------------------
+    // --- Header data ----------------------------------------------------------
     section('Antragsdaten');
     field('Antragsnummer', request.quoteNumber || request.ID);
     field('Lieferant', request.supplierName);
@@ -97,7 +97,7 @@ function buildDossierPdf({ request, items, checks, po }) {
       : request.sourceType === 'Email' ? 'E-Mail-Eingang'
       : request.sourceType === 'Manuell' ? 'Manuelle Erfassung' : 'PDF-Upload');
 
-    // --- Positionen ---------------------------------------------------------
+    // --- Items ---------------------------------------------------------
     section('Positionen');
     const cols = [
       { label: 'Pos', w: 30, align: 'left' },
@@ -142,7 +142,7 @@ function buildDossierPdf({ request, items, checks, po }) {
     doc.text(`${request.currency || 'CHF'} ${chf(total)}`, X + 360, y, { width: 135, align: 'right' });
     doc.y = y + 14;
 
-    // --- Pruefungsergebnisse --------------------------------------------------
+    // --- Check results --------------------------------------------------
     section('Prüfungsergebnisse (Ausnahmen-Katalog)');
     const lines = (checks || []).filter((l) => l.TYPE === 'E' || l.TYPE === 'W');
     if (!lines.length) {
@@ -155,7 +155,7 @@ function buildDossierPdf({ request, items, checks, po }) {
       });
     }
 
-    // --- Ablauf ---------------------------------------------------------------
+    // --- Process flow ---------------------------------------------------------------
     section('Ablauf / Historie');
     const step = (label, by, at) => {
       if (!by && !at) return;
@@ -166,7 +166,7 @@ function buildDossierPdf({ request, items, checks, po }) {
     step('Freigegeben', request.releasedBy, request.releasedAt);
     step('Bestellung angelegt', request.poCreatedBy, request.poCreatedAt);
 
-    // --- Bestellung (falls vorhanden) ------------------------------------------
+    // --- Purchase order (if present) ------------------------------------------
     if (po && po.poNumber) {
       section('Bestellung (BAPI_PO_CREATE1)');
       field('Bestellnummer', po.poNumber);

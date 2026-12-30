@@ -16,7 +16,7 @@ chain — and only then turned into an SAP purchase order.
 
 ## The scenario
 
-A Swiss retail chain procures **store supplies and project demand** (indirect
+A retail chain procures **store supplies and project demand** (indirect
 purchasing / tail spend): shop fittings for openings and refurbishments,
 equipment, services, and goods from small local suppliers who have no system
 integration and still send paper or PDF quotes. Merchandise replenishment runs

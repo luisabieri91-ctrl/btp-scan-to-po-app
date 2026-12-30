@@ -1,6 +1,6 @@
-/* Scan-to-PO – Launchpad-Startseite
-   Helles, ruhiges Horizon-inspiriertes Design in den Markenfarben:
-   Tiefes Pflaume #3D1745 · Pflaume #54455E · Champagner-Gold #D6B25E · Elfenbein #FBF7EF */
+/* Scan-to-PO – Launchpad home page
+   Light, calm Horizon-inspired design in the brand colours:
+   Deep plum #3D1745 · Plum #54455E · Champagne gold #D6B25E · Ivory #FBF7EF */
 
 :root{
   --plum-deep:#3D1745;
@@ -31,7 +31,7 @@ body{
   display:flex; flex-direction:column;
 }
 
-/* ---------- Markenband ---------- */
+/* ---------- Brand band ---------- */
 .brandbar{
   background:linear-gradient(90deg, var(--plum-deep) 0%, var(--plum) 78%, #63506e 100%);
   color:#fff;
@@ -56,7 +56,7 @@ body{
   white-space:nowrap;
 }
 
-/* ---------- Inhalt ---------- */
+/* ---------- Content ---------- */
 main{max-width:72rem; width:100%; margin:0 auto; padding:2.6rem 1.5rem 1rem; flex:1 0 auto}
 .hero h1{
   font-size:2rem; font-weight:300; color:var(--plum-deep);
@@ -71,7 +71,7 @@ main{max-width:72rem; width:100%; margin:0 auto; padding:2.6rem 1.5rem 1rem; fle
   max-width:47rem; margin:0;
 }
 
-/* ---------- Summenleiste ---------- */
+/* ---------- Summary bar ---------- */
 .summary{
   margin:1.9rem 0 2.2rem;
   background:var(--card);
@@ -95,7 +95,7 @@ main{max-width:72rem; width:100%; margin:0 auto; padding:2.6rem 1.5rem 1rem; fle
   letter-spacing:.06em; text-transform:uppercase; margin-top:.2rem;
 }
 
-/* ---------- Rollen-Karten ---------- */
+/* ---------- Role cards ---------- */
 .cards{
   display:grid; gap:1.15rem;
   grid-template-columns:repeat(3, 1fr);
@@ -136,7 +136,7 @@ a.card:focus-visible{outline:2px solid var(--plum); outline-offset:3px}
 .cardfoot .go{color:var(--plum); font-weight:700; white-space:nowrap}
 a.card:hover .go{color:var(--plum-deep)}
 
-/* ---------- Fußzeile ---------- */
+/* ---------- Footer ---------- */
 footer{
   max-width:72rem; width:100%; margin:0 auto; padding:1.6rem 1.5rem 2.2rem;
   font-size:.83rem; color:var(--muted); line-height:1.6;

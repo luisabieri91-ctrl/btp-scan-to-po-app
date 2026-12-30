@@ -1,19 +1,18 @@
 <mvc:View xmlns:mvc="sap.ui.core.mvc" xmlns="sap.m" xmlns:f="sap.ui.layout.form" xmlns:core="sap.ui.core"
   xmlns:uxap="sap.uxap"
   controllerName="scan2po.review.controller.Detail" displayBlock="true">
-  <!-- Detail-View als Object Page (sap.uxap.ObjectPageLayout) – dieselbe
-       Bildsprache wie die Fiori-Elements-Object-Page: Kopf mit Titel
-       (Angebotsnummer), Status und Kennzahlen (Betrag / Werk / Quelle /
-       Datum / PO-Nummer), darunter die Abschnitte Antragsdaten,
-       Positionen, Original-Beleg, Aktionen und Ablauf / Historie ueber
-       die Ankerleiste erreichbar. Reines View-Layout: Alle Controls,
-       IDs (itemsTable, bapiMessages), Bindings und Handler sind
-       unveraendert aus dem frueheren Karten-Layout uebernommen.
-       Kern des Flows: Kopf- und Positionsfelder sind im Entwurf
-       editierbar (F6); Felder mit confidence &lt; 0.80 werden gelb
-       markiert und muessen vom Pruefer einzeln bestaetigt werden; die
-       Positionssumme wird bei Mengen-/Preis-Aenderungen automatisch
-       nachgerechnet. -->
+  <!-- Detail view as an Object Page (sap.uxap.ObjectPageLayout) – the same
+       visual language as the Fiori Elements Object Page: header with title
+       (quote number), status and key figures (amount / plant / source /
+       date / PO number), below it the sections Request data,
+       Items, Original document, Actions and Process / History, reachable
+       via the anchor bar. Pure view layout: all controls,
+       IDs (itemsTable, bapiMessages), bindings and handlers are
+       adopted unchanged from the earlier card layout.
+       Core of the flow: header and item fields are editable in the draft
+       (F6); fields with confidence &lt; 0.80 are highlighted in yellow
+       and must be confirmed individually by the reviewer; the
+       item total is recalculated automatically on quantity/price changes. -->
   <Page title="Antrag pruefen" showNavButton="true" navButtonPress=".onNavBack">
     <headerContent>
       <Select selectedKey="{session>/currentUserId}" change=".onUserChange"
@@ -75,8 +74,8 @@
       </uxap:headerContent>
 
       <uxap:sections>
-        <!-- Antragsdaten: Hinweistext zur Funktionstrennung + Formular
-             der extrahierten Kopfdaten (editierbar). -->
+        <!-- Request data: info text on the segregation of duties + form
+             of the extracted header data (editable). -->
         <uxap:ObjectPageSection title="Antragsdaten">
           <uxap:subSections>
             <uxap:ObjectPageSubSection>
@@ -84,17 +83,17 @@
                 <VBox>
                   <MessageStrip type="Information" showIcon="true" class="sapUiSmallMarginBottom"
                     text="Funktionstrennung: Erfassen (Anna, USER01) → Prüfen (Peter, USER02) → Freigeben (Laura, USER03) → Bestellung anlegen (ab Status Freigegeben durch jeden Benutzer). Demo-Benutzer oben rechts wechseln. Positionen mit Confidence &lt; 0.80 muss der Prüfer einzeln bestätigen."/>
-                  <!-- Zweispaltige Feldanordnung (Fix-Runde 8): Das
-                       ResponsiveGridLayout der SimpleForm verteilt implizite
-                       Container auf Spalten; ein core:Title (hier bewusst
-                       ohne Text = kopfloser Container) startet eine neue
-                       Spalte. So steht das Formular auf breiten Bildschirmen
-                       zweispaltig wie auf einer Fiori-Elements-Object-Page
-                       statt als eine lange, die volle Breite ausnutzende
-                       Feldliste. Felder, Bindings und Reihenfolge sind
-                       unveraendert. (FormContainer-Elemente direkt in der
-                       SimpleForm sind in UI5 1.120 nicht zulaessig – die
-                       SimpleForm wuerde sie als Felder fehlinterpretieren.) -->
+                  <!-- Two-column field arrangement (fix round 8): the
+                       ResponsiveGridLayout of the SimpleForm distributes implicit
+                       containers across columns; a core:Title (here deliberately
+                       without text = headless container) starts a new
+                       column. This way the form stands in two columns on wide screens
+                       like on a Fiori Elements Object Page
+                       instead of one long field list using the full width.
+                       Fields, bindings and order are
+                       unchanged. (FormContainer elements directly in the
+                       SimpleForm are not allowed in UI5 1.120 – the
+                       SimpleForm would misinterpret them as fields.) -->
                   <f:SimpleForm editable="true" layout="ResponsiveGridLayout"
                     columnsXL="2" columnsL="2" columnsM="1">
                     <core:Title text=""/>
@@ -117,26 +116,26 @@
           </uxap:subSections>
         </uxap:ObjectPageSection>
 
-        <!-- Positionen mit Summenzeile -->
+        <!-- Items with totals row -->
         <uxap:ObjectPageSection title="Positionen">
           <uxap:subSections>
             <uxap:ObjectPageSubSection>
               <uxap:blocks>
                 <VBox>
-                  <!-- Inline-Editierung der Positionen (statt SmartTable –
-                       die ist ein OData-V2-Control, der Service spricht
-                       OData V4): Die Zeilen-Kontexte der Tabelle laufen
-                       in der eigenen Update-Gruppe "itemChanges". Eingaben
-                       in Menge/Einzelpreis werden dadurch NICHT mehr
-                       sofort geschickt, sondern erst ueber den Button
-                       "Änderungen speichern" als Aktion correctItems –
-                       das OData-V4-Modell submittet keine Positions-
-                       PATCHes an einem aktiven Draft-Wurzelknoten. Der
-                       Server rechnet die Summen nach und validiert
-                       (u. a. Verpackungseinheit). Eingabefelder gibt es
-                       nur im Status Entwurf; sonst steht dort reiner
-                       Text (Umschaltung ueber detail>/itemsEditable,
-                       setzt der Controller aus dem Antrags-Status). -->
+                  <!-- Inline editing of the items (instead of SmartTable –
+                       that is an OData V2 control, the service speaks
+                       OData V4): the row contexts of the table run
+                       in their own update group "itemChanges". Entries
+                       in quantity/unit price are therefore NO longer
+                       sent immediately, but only via the button
+                       "Save changes" as action correctItems –
+                       the OData V4 model does not submit item
+                       PATCHes on an active draft root node. The
+                       server recalculates the totals and validates
+                       (among other things the packaging unit). Input fields exist
+                       only in status Entwurf; otherwise there is plain
+                       text (switching via detail>/itemsEditable,
+                       set by the controller from the request status). -->
                   <Table id="itemsTable" items="{path: 'items', parameters: {$$updateGroupId: 'itemChanges'}}" class="alpItemsTable">
                     <columns>
                       <Column><Text text="Materialtext"/></Column>
@@ -150,38 +149,38 @@
                       <ColumnListItem>
                         <cells>
                           <Input value="{materialText}" width="100%" change=".onItemFieldChange"/>
-                          <!-- Menge: im Entwurf Eingabefeld (Inline-Edit),
-                               sonst reiner Text – je ein Control sichtbar. -->
+                          <!-- Quantity: input field in the draft (inline edit),
+                               otherwise plain text – one control visible each. -->
                           <HBox width="100%">
-                            <!-- Kein type="Number": Das native Number-Input
-                                 verweigert gruppierte Werte ("2,000.000" /
-                                 "2'000.000") und zeigt Mengen ab 1000 leer
-                                 an. Parsen/Formatieren uebernimmt der
-                                 Decimal-Typ der Bindung. -->
+                            <!-- No type="Number": the native number input
+                                 refuses grouped values ("2,000.000" /
+                                 "2'000.000") and shows quantities from 1000 as empty.
+                                 Parsing/formatting is done by the
+                                 Decimal type of the binding. -->
                             <Input value="{quantity}" textAlign="End" width="100%"
                               change=".onItemFieldChange" visible="{detail>/itemsEditable}"/>
                             <Text text="{path: 'quantity', formatter: '.fmtQuantity', targetType: 'any'}"
                               textAlign="End" width="100%" visible="{= !${detail>/itemsEditable}}"/>
                           </HBox>
-                          <!-- Einzelpreis: gleiches Muster wie Menge. -->
+                          <!-- Unit price: same pattern as quantity. -->
                           <HBox width="100%">
                             <Input value="{unitPrice}" textAlign="End" width="100%"
                               change=".onItemFieldChange" visible="{detail>/itemsEditable}"/>
                             <Text text="{path: 'unitPrice', formatter: '.fmtAmount', targetType: 'any'}"
                               textAlign="End" width="100%" visible="{= !${detail>/itemsEditable}}"/>
                           </HBox>
-                          <!-- Gesamt als Text aus der ROHEN Zahl (fmtAmount,
-                               de-CH) mit targetType 'any' – ohne 'any' formatiert
-                               das OData-V4-Modell den Decimal vor dem Formatter
-                               locale-abhaengig vor ("1,440.00") und Number()
-                               ergibt NaN (siehe Listen-Kommentar). Die Summen-
-                               zeile darunter rechnet aus denselben Rohwerten. -->
+                          <!-- Total as text from the RAW number (fmtAmount,
+                               de-CH) with targetType 'any' – without 'any' the
+                               OData V4 model pre-formats the Decimal locale-dependently
+                               before the formatter ("1,440.00") and Number()
+                               yields NaN (see list comment). The totals
+                               row below calculates from the same raw values. -->
                           <Text text="{path: 'totalPrice', formatter: '.fmtAmount', targetType: 'any'}"
                             textAlign="End" width="100%" class="detailGesamtValue"/>
                           <Text text="{vatRate}" textAlign="End" width="100%"/>
-                          <!-- Confidence / Pruefung: Prozentwert + genau EIN
-                               Zustands-Element (Button ODER "Bestaetigt"),
-                               nebeneinander statt als Stapel. -->
+                          <!-- Confidence / check: percentage value + exactly ONE
+                               state element (button OR "Confirmed"),
+                               side by side instead of stacked. -->
                           <HBox alignItems="Center" wrap="NoWrap">
                             <ObjectStatus text="{path: 'confidence', formatter: '.fmtConfidence', targetType: 'any'}"
                               state="{= ${confidence} &lt; 0.8 ? 'Warning' : 'Success'}"/>
@@ -198,22 +197,22 @@
                       </ColumnListItem>
                     </items>
                   </Table>
-                  <!-- Summenzeile als Spalten-Spiegel UNTERHALB der Tabelle
-                       (Fix-Runde 8): Die Zeile bildet die Spaltenbreiten
-                       der Tabelle nach (Materialtext flexibel, dann
-                       7/9/10/6/16 rem), damit der Gesamtbetrag exakt
-                       unter der Gesamt-Spalte steht statt per
-                       ToolbarSpacer am rechten Tabellenrand.
-                       Achtung: sap.m.Table hat KEINE footer-Aggregation. Ein nacktes
-                       footer-Element im sap.m-Namespace wird vom XML-Parser als
-                       Control "sap.m.footer" aufgeloest -> Modul sap/m/footer.js
-                       existiert nicht (404) und die GESAMTE Detail-View laedt nicht
-                       (Regression der Design-Runde, behoben). -->
+                  <!-- Totals row as a column mirror BELOW the table
+                       (fix round 8): the row replicates the column widths
+                       of the table (material text flexible, then
+                       7/9/10/6/16 rem), so that the total amount stands exactly
+                       under the total column instead of via a
+                       ToolbarSpacer at the right table edge.
+                       Attention: sap.m.Table has NO footer aggregation. A bare
+                       footer element in the sap.m namespace is resolved by the XML parser as
+                       control "sap.m.footer" -> module sap/m/footer.js
+                       does not exist (404) and the ENTIRE detail view does not load
+                       (regression of the design round, fixed). -->
                   <HBox alignItems="Center" class="alpItemsFooter">
                     <HBox class="alpGrow" alignItems="Center">
-                      <!-- Speichern-Button der Inline-Editierung: nur
-                           sichtbar, solange ungespeicherte Positions-
-                           Aenderungen offen sind (Controller setzt
+                      <!-- Save button of the inline editing: only
+                           visible as long as unsaved item
+                           changes are open (controller sets
                            detail>/hasUnsavedItemChanges). -->
                       <Button id="saveItemsButton" text="Änderungen speichern" icon="sap-icon://save"
                         type="Emphasized" press=".onSaveItems"
@@ -234,15 +233,15 @@
           </uxap:subSections>
         </uxap:ObjectPageSection>
 
-        <!-- Bestellung (BAPI_PO_CREATE1): die bei erfolgreicher Anlage
-             persistierte Bestellung zum Antrag (Navigation purchaseOrder,
-             1:1) mit denselben drei Bloecken wie die Fiori-Elements-
-             Object-Page: Kopfdaten der BAPI-Payload, Positionen inkl.
-             Steuerkennzeichen und Liefertermin (aus der Einteilung) und
-             die RETURN-Tabelle (BAPIRET2). Der Abschnitt ist nur sichtbar,
-             wenn eine Bestellung existiert (poNumber gesetzt); die Daten
-             kommen per OData-Navigation vom Server – kein Aktions-Ergebnis,
-             sondern jederzeit wieder lesbar. -->
+        <!-- Purchase order (BAPI_PO_CREATE1): the purchase order persisted
+             on successful creation for the request (navigation purchaseOrder,
+             1:1) with the same three blocks as the Fiori Elements
+             Object Page: header data of the BAPI payload, items incl.
+             tax code and delivery date (from the schedule line) and
+             the RETURN table (BAPIRET2). The section is only visible
+             if a purchase order exists (poNumber set); the data
+             comes from the server via OData navigation – not an action result,
+             but readable again at any time. -->
         <uxap:ObjectPageSection title="Bestellung (BAPI_PO_CREATE1)"
           visible="{= ${poNumber} !== null &amp;&amp; ${poNumber} !== undefined &amp;&amp; ${poNumber} !== ''}">
           <uxap:subSections>
@@ -318,7 +317,7 @@
           </uxap:subSections>
         </uxap:ObjectPageSection>
 
-        <!-- Original-Beleg -->
+        <!-- Original document -->
         <uxap:ObjectPageSection title="Original-Beleg">
           <uxap:subSections>
             <uxap:ObjectPageSubSection>
@@ -327,17 +326,17 @@
                   <Text text="Angebot als PDF oder Foto"/>
                   <Text text="Datei: {sourceFileName}" class="sapUiSmallMarginTop"/>
                   <Text text="Seiten / Fotos: {pageCount}"/>
-                  <!-- Gespeicherter Original-Beleg (eigener Upload): Media-URL
-                       des Service; Sichtbarkeit/URL setzt der Controller nach
-                       der Pruefung, ob ein SourceDocument existiert. -->
+                  <!-- Stored original document (own upload): media URL
+                       of the service; visibility/URL is set by the controller after
+                       checking whether a SourceDocument exists. -->
                   <Link text="Original-Beleg öffnen" href="{detail>/docUrl}" target="_blank"
                     class="sapUiSmallMarginTop" visible="{detail>/hasDoc}"/>
-                  <!-- Integriertes Beispiel: hinterlegtes Beispiel-PDF der App
-                       (nur fuer das Beispiel mit diesem Dateinamen). -->
+                  <!-- Built-in example: example PDF stored in the app
+                       (only for the example with this file name). -->
                   <Link text="Integriertes Beispiel-Angebot öffnen (PDF)" href="sample/beispielrechnung.pdf"
                     target="_blank" class="sapUiSmallMarginTop" visible="{detail>/isSample}"/>
-                  <!-- Kein Beleg gespeichert (Seed-Daten / E-Mail-Mock): ehrlicher
-                       Hinweis statt eines Links ins Leere. -->
+                  <!-- No document stored (seed data / email mock): honest
+                       note instead of a link to nowhere. -->
                   <Text text="Für diesen Antrag ist kein Original-Beleg gespeichert (Demo-Daten bzw. E-Mail-Mock – nur die extrahierten Daten liegen vor)."
                     class="sapUiSmallMarginTop alpMutedText" visible="{detail>/noDoc}"/>
                 </VBox>
@@ -346,7 +345,7 @@
           </uxap:subSections>
         </uxap:ObjectPageSection>
 
-        <!-- Aktionen -->
+        <!-- Actions -->
         <uxap:ObjectPageSection title="Aktionen">
           <uxap:subSections>
             <uxap:ObjectPageSubSection>
@@ -387,7 +386,7 @@
           </uxap:subSections>
         </uxap:ObjectPageSection>
 
-        <!-- Ablauf / Historie -->
+        <!-- Process / History -->
         <uxap:ObjectPageSection title="Ablauf / Historie">
           <uxap:subSections>
             <uxap:ObjectPageSubSection>
@@ -409,11 +408,11 @@
                 </f:SimpleForm>
               </uxap:blocks>
             </uxap:ObjectPageSubSection>
-            <!-- Gesendete Rueckfragen (Demo-Postausgang): die zu diesem
-                 Antrag versendeten E-Mail-Rueckfragen mit Anhang-Links;
-                 die Zeilen laedt der Controller in das detail-Modell
-                 (SentEmails sind eine eigene Entitaet, kein Teil der
-                 Antrags-Komposition). -->
+            <!-- Sent inquiries (demo outbox): the email inquiries sent for this
+                 request, with attachment links;
+                 the controller loads the rows into the detail model
+                 (SentEmails are a separate entity, not part of the
+                 request composition). -->
             <uxap:ObjectPageSubSection title="Gesendete Rückfragen">
               <uxap:blocks>
                 <VBox>

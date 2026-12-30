@@ -1,22 +1,22 @@
-/* Scan-to-PO Review – Fiori-Floorplan-Stil (helles Horizon)
-   Liste als DynamicPage (List Report), Detail als ObjectPageLayout
-   (Object Page) – dieselbe Bildsprache wie die Fiori-Elements-App:
-   weisse Karten auf ruhigem Seitenhintergrund, einheitliche Abstaende,
-   Horizon-Typografie und -Farben (Text #1d2d3e, sekundaer #5b738b,
-   Akzent #0a6ed1). */
+/* Scan-to-PO Review – Fiori floorplan style (light Horizon)
+   List as DynamicPage (List Report), detail as ObjectPageLayout
+   (Object Page) – the same visual language as the Fiori Elements app:
+   white cards on a calm page background, uniform spacings,
+   Horizon typography and colours (text #1d2d3e, secondary #5b738b,
+   accent #0a6ed1). */
 
-/* --- Seitenrhythmus: alle Bloecke in einer Spalte mit gleichem Abstand --- */
+/* --- Page rhythm: all blocks in one column with equal spacing --- */
 .alpContent {
   padding: 1rem 1rem 1.5rem;
   gap: 1rem;
 }
 
-/* --- Hoehenmodell der Liste (LOCAL_RUN Abschnitt 15): Die
-   DynamicPage laeuft mit fitContent, der Inhalt fuellt die
-   Seitenhoehe; die Tabellen-Karte waechst in den Rest, die
-   SmartTable fuellt die Karte. Nur so bleibt die horizontale
-   Scrollleiste der Grid Table immer am unteren Fensterrand
-   sichtbar, statt unterhalb der Falz zu liegen. */
+/* --- Height model of the list (LOCAL_RUN section 15): the
+   DynamicPage runs with fitContent, the content fills the
+   page height; the table card grows into the rest, the
+   SmartTable fills the card. Only this way does the horizontal
+   scrollbar of the Grid Table always stay visible at the bottom
+   window edge, instead of lying below the fold. */
 .alpContent {
   height: 100%;
   box-sizing: border-box;
@@ -27,25 +27,25 @@
 .alpTableCard .sapUiCompSmartTable {
   height: 100%;
 }
-/* Betrag-Zelle (Abschnitt 15): Das SmartTable-Template rendert den
-   Betrag als Eingabefeld mit dem Waehrungskuerzel als Description
-   ("CHF") und gibt dem Kuerzel starr 20 % der Zellenbreite – zu
-   wenig, es erschien als "C…". Hier bekommt das Kuerzel eine feste
-   Breite, der Betrag den Rest der Zelle. */
+/* Amount cell (section 15): the SmartTable template renders the
+   amount as an input field with the currency code as description
+   ("CHF") and rigidly gives the code 20 % of the cell width – too
+   little, it appeared as "C…". Here the code gets a fixed
+   width, the amount the rest of the cell. */
 .alpTableCard .sapMInputWithDescription .sapMInputDescriptionWrapper {
   width: 2.6rem !important;
 }
 .alpTableCard .sapMInputWithDescription .sapMInputBaseContentWrapper {
   width: calc(100% - 2.6rem) !important;
 }
-/* Zeilenbild der Grid Table (Abschnitt 16): Die Eingabefelder der
-   SmartTable sind ab Werk 2.25rem hoch und tragen zusaetzlich
-   0.25rem Margin oben und unten (sapMInputBaseHeightMargin) – bei
-   33px Zeilenhoehe ragen sie unten aus ihrer Zeile heraus, jede
-   Zeile wirkt nach unten aufgeblaeht ("Margin unter dem Inhalt").
-   In der Tabelle fallen die Vertikal-Margins weg und die Felder
-   werden auf die Zeilenhoehe begrenzt, damit Feld und Zeile wieder
-   deckungsgleich sitzen und der Text vertikal mittig steht. */
+/* Row appearance of the Grid Table (section 16): the input fields of the
+   SmartTable are 2.25rem high out of the box and additionally carry
+   0.25rem margin at the top and bottom (sapMInputBaseHeightMargin) – at
+   33px row height they protrude below their row, every
+   row looks bloated downwards ("margin below the content").
+   In the table the vertical margins are dropped and the fields
+   are limited to the row height, so that field and row sit
+   congruently again and the text is vertically centred. */
 .alpTableCard .sapUiTableCellInner .sapMInputBase {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
@@ -55,38 +55,38 @@
   height: 2rem !important;
 }
 
-/* --- Karte (Basis fuer Visual Filter, Filterleiste und Detail-Karten) --- */
+/* --- Card (basis for visual filter, filter bar and detail cards) --- */
 .alpCard {
   background: #ffffff;
   border-radius: 0.75rem;
   box-shadow: 0 0 0 1px rgba(27, 43, 62, 0.05), 0 4px 12px rgba(27, 43, 62, 0.06);
 }
 
-/* --- Visual Filter (Saeulen-Chart im Karten-Layout) --- */
+/* --- Visual filter (column chart in the card layout) --- */
 .alpVfCard {
   padding: 0.875rem 1.25rem 1rem;
 }
 .alpCardHead {
   margin-bottom: 0.25rem;
 }
-/* Saeulen-Chart (Betrag nach Filiale) in voller Kartenbreite; die
-   festen Werte stehen als displayValue ueber jeder Saeule.
-   Layout-Korrektur (Fix-Runde 7): Das ColumnMicroChart begrenzt
-   seinen inneren Container (.sapSuiteClMCVerticalAlignmentContainer)
-   ab Werk auf max. 20rem Breite und 5.875rem Hoehe – die Saeulen
-   standen deshalb als schmaler Block links in der breiten Karte,
-   der Rest war Leerraum. Die Caps werden fuer dieses Chart
-   aufgehoben, die Saeulen verteilen sich per space-around ueber
-   die volle Kartenbreite und die Plothoehe (11rem Control-Hoehe,
-   in Abschnitt 15 von 14rem reduziert, damit die Seite bei
-   kleinen Fensterhoehen nicht scrollt und die horizontale
-   Scrollleiste der Tabelle im Fenster bleibt)
-   laesst auch kleine Saeulen klar lesbar stehen. */
+/* Column chart (amount by store) in full card width; the
+   fixed values stand as displayValue above each column.
+   Layout correction (fix round 7): the ColumnMicroChart limits
+   its inner container (.sapSuiteClMCVerticalAlignmentContainer)
+   out of the box to max. 20rem width and 5.875rem height – the columns
+   therefore stood as a narrow block on the left in the wide card,
+   the rest was empty space. The caps are lifted for this chart,
+   the columns distribute via space-around over
+   the full card width and the plot height (11rem control height,
+   reduced in section 15 from 14rem, so that the page does not scroll at
+   small window heights and the horizontal
+   scrollbar of the table stays in the window)
+   also leaves small columns clearly readable. */
 .alpColumnChart {
   width: 100%;
-  /* Platz fuer die absolut unter den Saeulen positionierten
-     Filial-Labels des MicroCharts (ragen ~1rem unter die
-     Control-Box hinaus). */
+  /* Space for the store labels of the MicroChart positioned
+     absolutely below the columns (protrude ~1rem below the
+     control box). */
   margin-bottom: 1.125rem;
 }
 .alpColumnChart .sapSuiteClMCVerticalAlignmentContainer {
@@ -97,30 +97,30 @@
   justify-content: space-around;
 }
 .alpColumnChart .sapSuiteClMCBar {
-  /* etwas breitere Saeulen als der Werks-Cap (4rem), damit die
-     Wert-Labels ("CHF 20'868") ohne Ellipse lesbar bleiben */
+  /* somewhat wider columns than the factory cap (4rem), so that the
+     value labels ("CHF 20'868") remain readable without ellipsis */
   max-width: 5rem;
 }
 .alpColumnChart .sapSuiteClMCInnerBar {
-  /* Sichtbarkeits-Untergrenze: auch eine stark dominierte Filiale
-     bleibt als kurze Saeule erkennbar (Hoehenverhaeltnis und die
-     exakten Wert-Labels bleiben unveraendert). */
+  /* Visibility lower bound: even a strongly dominated store
+     remains recognisable as a short column (height ratio and the
+     exact value labels remain unchanged). */
   min-height: 0.25rem;
-  /* Saeulenfarbe = Fiori-Standard-Chartfarbe (sap_horizon,
-     VizFrame-Qualitativfarbe Nr. 1, wie in der ALP/sap.chart
-     gerendert: #168eff). Ersetzt das graublaue "Neutral" des
+  /* Column colour = Fiori standard chart colour (sap_horizon,
+     VizFrame qualitative colour no. 1, as rendered in the ALP/sap.chart:
+     #168eff). Replaces the grey-blue "Neutral" of the
      ColumnMicroChartData (#758ca4). */
   background-color: #168eff;
 }
-/* Hover und aktive (gefilterte) Saeule: dieselbe Standardfarbe,
-   eine Stufe dunkler (20 % abgedunkelt). */
+/* Hover and active (filtered) column: the same standard colour,
+   one level darker (20 % darkened). */
 .alpColumnChart .sapSuiteClMCBar:hover .sapSuiteClMCInnerBar,
 .alpColumnChart .alpColActive .sapSuiteClMCInnerBar {
   background-color: #1272cc;
 }
-/* Aktive Saeule des Visual Filters (Filial-Filter gesetzt):
-   Akzent-Rahmen um die ganze Saeule inkl. Wert- und Filial-Label,
-   damit die Auswahl ohne semantische Farbe sichtbar ist. */
+/* Active column of the visual filter (store filter set):
+   accent frame around the whole column incl. value and store label,
+   so that the selection is visible without a semantic colour. */
 .alpColActive {
   outline: 2px solid #0a6ed1;
   outline-offset: -2px;
@@ -131,48 +131,48 @@
   font-size: 0.875rem;
 }
 
-/* --- Filterleiste --- */
+/* --- Filter bar --- */
 .alpFilterBar {
   padding: 0.5rem 1.25rem;
 }
 
-/* --- Design-Feinschliff (Fix-Runde 8): ruhiges Horizon-System fuer
-   Liste und Detail. Ein Abstands- und Typo-Raster fuer beide Views:
-   Karten mit einheitlichem Radius/Schatten, grosszuegige Zeilen,
-   tabellarische Ziffern fuer Betraege, genau eine betonte
-   Primaeraktion pro View (die uebrigen Buttons neutral). --- */
+/* --- Design polish (fix round 8): calm Horizon system for
+   list and detail. A spacing and typo grid for both views:
+   cards with uniform radius/shadow, generous rows,
+   tabular figures for amounts, exactly one emphasised
+   primary action per view (the remaining buttons neutral). --- */
 
-/* Tabelle der Liste als Karte wie der Visual Filter (Radius +
-   Schatten); die Tabelle selbst behaelt ihre eigenen Innenabstaende. */
+/* Table of the list as a card like the visual filter (radius +
+   shadow); the table itself keeps its own inner spacings. */
 .alpTableCard {
   padding: 0;
   overflow: hidden;
 }
-/* Bequeme Zeilenhoehe in der Liste */
+/* Comfortable row height in the list */
 .alpListTable .sapMListTblCell {
   padding-top: 0.625rem;
   padding-bottom: 0.625rem;
 }
-/* Betraege mit tabellarischen Ziffern (ruhiges Ziffernbild) */
+/* Amounts with tabular figures (calm digit appearance) */
 .alpAmountCell .sapMText {
   font-variant-numeric: tabular-nums;
 }
 
-/* Detail-Kopf: Kennzahlen mit klarer Hierarchie – der Betrag als
-   fuehrende Kennzahl gross und kraeftig, die uebrigen Werte eine
-   Stufe ruhiger (bestehende Klassen detailFactLabel/Value). */
+/* Detail header: key figures with a clear hierarchy – the amount as
+   the leading key figure large and strong, the remaining values one
+   level calmer (existing classes detailFactLabel/Value). */
 .detailFactKpi .detailFactValue {
   font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
-/* Detail-Positionen: tabellarische Ziffern in Anzeige UND Eingabe */
+/* Detail items: tabular figures in display AND input */
 .alpItemsTable .sapMText,
 .alpItemsTable .sapMInputBaseInner {
   font-variant-numeric: tabular-nums;
 }
-/* Summenzeile unter der Positionen-Tabelle (Spalten-Spiegel) */
+/* Totals row below the items table (column mirror) */
 .alpItemsFooter {
   border-top: 1px solid #e5e5e5;
   margin-top: 0.25rem;
@@ -188,7 +188,7 @@
   padding-right: 0.5rem;
 }
 
-/* Ruhige Sekundaertexte (Aktions-Hinweise, Beleg-Hinweis) */
+/* Calm secondary texts (action hints, document hint) */
 .alpActionHint {
   font-size: 0.8125rem;
   color: #5b738b;
@@ -198,7 +198,7 @@
   color: #5b738b;
 }
 
-/* --- Detail-View (Object Page): Untertitel + Kennzahlen im Kopf --- */
+/* --- Detail view (Object Page): subtitle + key figures in the header --- */
 .detailSubtitle {
   color: #5b738b;
   font-size: 0.9375rem;
@@ -221,14 +221,14 @@
   margin-top: 0.25rem;
 }
 
-/* --- Detail-View: Summenzeile der Positionen-Tabelle --- */
+/* --- Detail view: totals row of the items table --- */
 .detailTotalValue {
   font-size: 1rem;
   font-weight: 700;
   color: #1d2d3e;
 }
 
-/* --- Detail-View: Gesamt-Zelle einer Position (Rohwert, de-CH) --- */
+/* --- Detail view: total cell of an item (raw value, de-CH) --- */
 .detailGesamtValue {
   font-weight: 600;
   color: #1d2d3e;

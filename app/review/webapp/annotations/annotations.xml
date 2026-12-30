@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lokale Annotationen fuer die Freestyle-App (SmartTable-Liste).
-     Sie definieren LineItem/SelectionFields/HeaderInfo fuer
-     PurchaseRequests aus Sicht der SmartTable neu (die
-     Server-Annotationen stammen aus der Fiori-Elements-App und
-     bleiben unveraendert; diese Datei ueberlagert sie nur in
-     dieser App).
-     WICHTIG (Ergebnis des SmartTable-Versuchs, siehe LOCAL_RUN
-     Abschnitt 12): Terme muessen voll qualifiziert geschrieben
-     werden (com.sap.vocabularies.UI.v1.*). Mit edmx:Reference +
-     Alias (UI.LineItem) verwirft der Annotation-Parser des
-     OData-V2-Modells die Datei still.
-     Status: Angezeigt wird das berechnete Feld statusText
+<!-- Local annotations for the Freestyle app (SmartTable list).
+     They redefine LineItem/SelectionFields/HeaderInfo for
+     PurchaseRequests from the SmartTable's point of view (the
+     server annotations come from the Fiori Elements app and
+     remain unchanged; this file only overlays them in
+     this app).
+     IMPORTANT (result of the SmartTable experiment, see LOCAL_RUN
+     section 12): terms must be written fully qualified
+     (com.sap.vocabularies.UI.v1.*). With edmx:Reference +
+     alias (UI.LineItem), the annotation parser of the
+     OData V2 model silently discards the file.
+     Status: the calculated field statusText is displayed
      ('Geprueft' -> 'Geprüft', 'BestellungAngelegt' ->
-     'Bestellung angelegt') inkl. Criticality-Farbgebung aus
-     statusCriticality. Gefiltert wird weiterhin ueber den
-     Rohcode (SelectionField 'status', z. B. Entwurf). -->
+     'Bestellung angelegt') incl. criticality colouring from
+     statusCriticality. Filtering continues to use the
+     raw code (SelectionField 'status', e.g. Entwurf). -->
 <edmx:Edmx Version="1.0" xmlns:edmx="http://schemas.microsoft.com/ado/2007/06/edmx">
   <edmx:DataServices m:DataServiceVersion="2.0" xmlns:m="http://schemas.microsoft.com/ado/2007/08/dataservices/metadata">
     <Schema Namespace="ScanToPoReview" xmlns="http://docs.oasis-open.org/odata/ns/edm">

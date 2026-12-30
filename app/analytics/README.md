@@ -1,55 +1,55 @@
-# Analytics-App (Analytical List Page)
+# Analytics App (Analytical List Page)
 
-Drittes Frontend auf demselben CAP-Service: eine **Analytical List
-Page** (Fiori Elements) — oben das Säulenchart „Betrag pro Filiale",
-darunter die Antragstabelle. Ein Klick auf eine Säule filtert die
-Tabelle auf diese Filiale; in der Filterleiste liegt zusätzlich ein
-**Visual Filter** „Betrag pro Status" (Balkenchart). Rein
-annotierungsgetrieben (`annotations.cds`), kein eigener View-/
-Controller-Code.
+Third frontend on the same CAP service: an **Analytical List
+Page** (Fiori Elements) — at the top the column chart "Amount per store",
+below it the request table. A click on a column filters the
+table to this store; in the filter bar there is additionally a
+**Visual Filter** "Amount per status" (bar chart). Purely
+annotation-driven (`annotations.cds`), no own view/
+controller code.
 
-## Lokal öffnen
+## Open locally
 
-Im Projektroot `npm start`, dann:
+In the project root `npm start`, then:
 **http://localhost:4004/analytics/webapp/index.html**
 
-Kein `cds deploy` und kein `npm install` nötig (keine Modelländerung,
-keine neuen Abhängigkeiten) — Server-Neustart genügt, damit
-`srv/index.cds` die neuen Annotationen lädt.
+No `cds deploy` and no `npm install` needed (no model change,
+no new dependencies) — a server restart is enough for
+`srv/index.cds` to load the new annotations.
 
-## Warum startet diese App mit UI5 1.120.54?
+## Why does this app start with UI5 1.120.54?
 
-Die FE-Makros laden für Charts die Bibliothek **sap.chart**. Das
-öffentliche UI5-CDN liefert sap.chart für **1.120.0 nicht** aus
-(404 auf den Einzeldateien → ModuleError → weiße Seite; genau daran
-scheiterte der frühere Donut in der List-Report-App, s.
-`LOCAL_RUN.md` §9). Für **1.120.54** liefert das CDN die
-sap.chart-Dateien aus (per HTTP-Check verifiziert) — deshalb bootet
-diese App, wie die Freestyle-App, mit 1.120.54. Die List-Report-App
-bleibt unverändert auf 1.120.0 (sie nutzt keine Charts).
+The FE macros load the **sap.chart** library for charts. The
+public UI5 CDN does **not** serve sap.chart for **1.120.0**
+(404 on the individual files → ModuleError → blank page; exactly what
+the earlier donut in the List Report app failed on, see
+`LOCAL_RUN.md` §9). For **1.120.54** the CDN does serve the
+sap.chart files (verified via HTTP check) — therefore this
+app, like the Freestyle app, boots with 1.120.54. The List Report app
+remains unchanged on 1.120.0 (it uses no charts).
 
-## Annotationen (Kurzfassung)
+## Annotations (summary)
 
-- `Analytics.AggregatedProperty #TotalAmountSum` — Summe über
-  `totalAmount`; OData V4 will für FE-Charts eine **DynamicMeasure**
-  auf eine solche AggregatedProperty (feste Measure geht nicht).
-- `UI.Chart #ByPlant` — Säulen, Dimension `plant`, DynamicMeasure
-  `#TotalAmountSum`. Serverseitig läuft das als
+- `Analytics.AggregatedProperty #TotalAmountSum` — sum over
+  `totalAmount`; OData V4 wants a **DynamicMeasure** for FE charts
+  on such an AggregatedProperty (a fixed measure does not work).
+- `UI.Chart #ByPlant` — columns, dimension `plant`, DynamicMeasure
+  `#TotalAmountSum`. Server-side this runs as
   `$apply=groupby((plant),aggregate(totalAmount with sum as …))`.
-- `UI.PresentationVariant #AlpMain` — wird im Manifest als primäre
-  (Chart) und sekundäre (Tabelle) Sicht referenziert,
-  `defaultPath: "both"`. Die Tabelle nutzt das qualifier-lose
-  `@UI.LineItem` der List-Report-App (gleiche Spalten).
-- Visual Filter: `UI.Chart #ByStatus` (Balken, Dimension `status`) +
-  `UI.PresentationVariant #ByStatus` + qualifizierte Werteliste
-  `Common.ValueList #VisualFilter` auf dem Feld `status`; das Manifest
-  aktiviert ihn unter `SelectionFields.filterFields.status.visualFilter`
-  (`initialLayout: "Visual"` — die Filterleiste startet im Chart-Modus).
-  Das Balkenchart des Visual Filters zeigt systembedingt die Top-3-
-  Statuswerte.
-- Alle ALP-Annotationen tragen Qualifier, damit die List-Report-App
-  unverändert bleibt; `Aggregation.ApplySupported` (Gruppierbarkeit
-  von `plant`/`status`, Aggregierbarkeit von `totalAmount`) stammt
-  weiterhin aus `app/fiori-elements/annotations.cds`.
+- `UI.PresentationVariant #AlpMain` — referenced in the manifest as the primary
+  (chart) and secondary (table) view,
+  `defaultPath: "both"`. The table uses the qualifier-less
+  `@UI.LineItem` of the List Report app (same columns).
+- Visual filter: `UI.Chart #ByStatus` (bars, dimension `status`) +
+  `UI.PresentationVariant #ByStatus` + qualified value list
+  `Common.ValueList #VisualFilter` on the field `status`; the manifest
+  activates it under `SelectionFields.filterFields.status.visualFilter`
+  (`initialLayout: "Visual"` — the filter bar starts in chart mode).
+  The bar chart of the visual filter shows the top 3 status values
+  by design of the system.
+- All ALP annotations carry qualifiers so that the List Report app
+  remains unchanged; `Aggregation.ApplySupported` (groupability
+  of `plant`/`status`, aggregatability of `totalAmount`) still comes
+  from `app/fiori-elements/annotations.cds`.
 
-Details und Verifikation: `LOCAL_RUN.md` §19.
+Details and verification: `LOCAL_RUN.md` §19.

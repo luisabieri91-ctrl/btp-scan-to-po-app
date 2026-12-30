@@ -1,29 +1,29 @@
 'use strict';
 /**
- * Mock fuer die Bestellanlage per BAPI_PO_CREATE1 (S/4HANA).
- * Der Mock baut die Payload in der vollen Struktur des echten BAPI
- * (POHEADER/POHEADERX, POITEM/POITEMX, POSCHEDULE) und liefert – wie
- * das echte BAPI – eine RETURN-Tabelle in voller BAPIRET2-Struktur.
- * Vor der Anlage
- * laeuft ein datengetriebener Ausnahmen-Katalog (Stammdaten in
- * mock-masterdata.js): alle zutreffenden Pruefungen werden gesammelt,
- * nicht nur die erste. RETURN-Typ 'E' blockiert die Anlage (keine PO,
- * Status bleibt "Freigegeben", Antrag kann korrigiert und erneut
- * angelegt werden); Typ 'W' warnt nur, die Bestellung wird angelegt.
+ * Mock for purchase order creation via BAPI_PO_CREATE1 (S/4HANA).
+ * The mock builds the payload in the full structure of the real BAPI
+ * (POHEADER/POHEADERX, POITEM/POITEMX, POSCHEDULE) and returns – like
+ * the real BAPI – a RETURN table in full BAPIRET2 structure.
+ * Before creation,
+ * a data-driven exception catalogue runs (master data in
+ * mock-masterdata.js): all applicable checks are collected,
+ * not just the first one. RETURN type 'E' blocks creation (no PO,
+ * status stays "Freigegeben", the request can be corrected and created
+ * again); type 'W' only warns, the purchase order is created.
  *
- * Retail-Szenario: Werk = Filiale (1000 Zürich HB offen, 2000 Winterthur
- * geschlossen, 3000 Bern Welle, 4000 Luzern), Lagerort 0001,
- * Einkaeufergruppe F01 (Filialbedarf).
+ * Retail scenario: plant = store (1000 Zürich HB open, 2000 Winterthur
+ * closed, 3000 Bern Welle, 4000 Luzern), storage location 0001,
+ * purchasing group F01 (store supplies).
  */
 const md = require('./mock-masterdata');
 
-// BAPI_PO_CREATE1-Payload in der vollen Struktur des echten BAPI
-// aufbauen: POHEADER + POHEADERX, POITEM + POITEMX, POSCHEDULE.
-// Alle Werte stammen aus Antrag/Positionen/Stammdaten; die einzigen
-// festen Werte sind die Beispiel-Mappings in mock-masterdata.js
-// (PMNTTRMS-Code aus dem Zahlungsbedingungs-Text, TAX_CODE aus dem
-// MwSt-Satz). opts.actor = handelnder Demo-Benutzer (CREATED_BY /
-// PREQ_NAME), opts.docDate ueberschreibt das Belegdatum (Seed-Backfill).
+// Build the BAPI_PO_CREATE1 payload in the full structure of the real BAPI:
+ // POHEADER + POHEADERX, POITEM + POITEMX, POSCHEDULE.
+// All values come from the request/items/master data; the only
+// fixed values are the sample mappings in mock-masterdata.js
+// (PMNTTRMS code from the payment-terms text, TAX_CODE from the
+// VAT rate). opts.actor = acting demo user (CREATED_BY /
+// PREQ_NAME), opts.docDate overrides the document date (seed backfill).
 function buildBapiPayload(request, items, opts = {}) {
   const actor = opts.actor || request.poCreatedBy || request.uploadedBy || 'USER01';
   const docDate = opts.docDate || new Date().toISOString().slice(0, 10);
@@ -31,35 +31,35 @@ function buildBapiPayload(request, items, opts = {}) {
   const poItems = items.map((it, idx) => ({
     PO_ITEM: poItemNo(idx),
     SHORT_TEXT: it.materialText,
-    MATERIAL: it.materialNumber || '',              // leer = Freitextposition
+    MATERIAL: it.materialNumber || '',              // empty = free-text item
     MATL_GROUP: it.materialGroup || 'FILIALBEDARF',
-    PLANT: request.plant || '1000',                 // Filiale (Werk)
-    STGE_LOC: '0001',                               // Lagerort der Filiale
+    PLANT: request.plant || '1000',                 // Store (plant)
+    STGE_LOC: '0001',                               // Storage location of the store
     QUANTITY: Number(it.quantity),
     ORDER_UNIT: it.unit || 'ST',
     NET_PRICE: Number(it.unitPrice),
-    GR_PRICE: Number(it.unitPrice),                 // Bruttopreis = Nettopreis (keine Konditionen im Mock)
+    GR_PRICE: Number(it.unitPrice),                 // Gross price = net price (no conditions in the mock)
     PRICE_UNIT: 1,
-    TAX_CODE: md.taxCodeFor(it.vatRate),            // Eingangssteuer-Kennzeichen aus dem MwSt-Satz
-    ITEM_CAT: '0',                                  // Normale Position
-    ACCTASSCAT: '',                                 // leer = Bestandsfuehrung (keine Kontierung)
-    PREQ_NAME: actor,                               // Anforderer = handelnder Benutzer
+    TAX_CODE: md.taxCodeFor(it.vatRate),            // Input tax code from the VAT rate
+    ITEM_CAT: '0',                                  // Normal item
+    ACCTASSCAT: '',                                 // empty = stock management (no account assignment)
+    PREQ_NAME: actor,                               // Requisitioner = acting user
   }));
   return {
     POHEADER: {
-      COMP_CODE: '1000',                              // Buchungskreis (Dummy)
-      DOC_TYPE: 'NB',                                 // Normalbestellung
-      VENDOR: request.supplierId || '100099',         // ohne Stammdaten: Demo-Kreditor
-      PURCH_ORG: '1000',                              // Einkaufsorganisation
-      PUR_GROUP: 'F01',                               // Einkaeufergruppe Filialbedarf
+      COMP_CODE: '1000',                              // Company code (dummy)
+      DOC_TYPE: 'NB',                                 // Standard purchase order
+      VENDOR: request.supplierId || '100099',         // without master data: demo vendor
+      PURCH_ORG: '1000',                              // Purchasing organisation
+      PUR_GROUP: 'F01',                               // Purchasing group store supplies
       CURRENCY: request.currency || 'CHF',
-      DOC_DATE: docDate,                              // Belegdatum = Anlage-Datum
-      LANGU: 'DE',                                    // Belegsprache
-      PMNTTRMS: md.paymentTermsCode(request.paymentTerms), // Zahlungsbedingungs-Code
-      CREATED_BY: actor,                              // Erfasser der Bestellung
+      DOC_DATE: docDate,                              // Document date = creation date
+      LANGU: 'DE',                                    // Document language
+      PMNTTRMS: md.paymentTermsCode(request.paymentTerms), // Payment terms code
+      CREATED_BY: actor,                              // Creator of the purchase order
     },
-    // X-Struktur: 'X' fuer jedes gesetzte Feld (das echte BAPI uebernimmt
-    // nur so markierte Felder).
+    // X structure: 'X' for every populated field (the real BAPI only adopts
+    // fields marked this way).
     POHEADERX: {
       COMP_CODE: 'X', DOC_TYPE: 'X', VENDOR: 'X', PURCH_ORG: 'X',
       PUR_GROUP: 'X', CURRENCY: 'X', DOC_DATE: 'X', LANGU: 'X',
@@ -71,12 +71,12 @@ function buildBapiPayload(request, items, opts = {}) {
       MATERIAL: 'X', SHORT_TEXT: 'X', MATL_GROUP: 'X', PLANT: 'X',
       STGE_LOC: 'X', QUANTITY: 'X', ORDER_UNIT: 'X', NET_PRICE: 'X',
       GR_PRICE: 'X', PRICE_UNIT: 'X',
-      TAX_CODE: p.TAX_CODE ? 'X' : '',                // nur markiert, wenn ein Kennzeichen gesetzt ist
+      TAX_CODE: p.TAX_CODE ? 'X' : '',                // only marked if a code is set
       ITEM_CAT: 'X', PREQ_NAME: 'X',
-      // ACCTASSCAT bleibt leer (Bestandsposition) -> kein 'X'
+      // ACCTASSCAT stays empty (stock item) -> no 'X'
     })),
-    // Einteilung je Position: eine Zeile (0001) mit dem Liefertermin
-    // des Antrags und der vollen Positionsmenge.
+    // Schedule line per item: one line (0001) with the delivery date
+    // of the request and the full item quantity.
     POSCHEDULE: poItems.map((p) => ({
       PO_ITEM: p.PO_ITEM,
       SCHED_LINE: '0001',
@@ -94,11 +94,11 @@ const fmtDate = (iso) => {
 };
 
 /**
- * Eine RETURN-Zeile in voller BAPIRET2-Struktur. LOG_MSG_NO wird erst
- * in finalizeReturn() vergeben (laufende Nummer ueber die ganze
- * Tabelle); MESSAGE_V1..V4 bleiben bei Pruef-Meldungen leer (das echte
- * BAPI fuellt sie nur bei Meldungen mit Platzhaltern, z. B. der
- * Erfolgsmeldung mit der Bestellnummer in V1).
+ * One RETURN line in full BAPIRET2 structure. LOG_MSG_NO is only assigned
+ * in finalizeReturn() (sequential number across the whole
+ * table); MESSAGE_V1..V4 stay empty for check messages (the real
+ * BAPI only fills them for messages with placeholders, e.g. the
+ * success message with the purchase order number in V1).
  */
 function retLine(type, number, message, parameter = 'POHEADER', row = 0) {
   return {
@@ -109,15 +109,15 @@ function retLine(type, number, message, parameter = 'POHEADER', row = 0) {
   };
 }
 
-/** Laufende LOG_MSG_NO (000001, 000002, ...) ueber alle Zeilen vergeben. */
+/** Assign sequential LOG_MSG_NO (000001, 000002, ...) across all lines. */
 function finalizeReturn(lines) {
   lines.forEach((l, i) => { l.LOG_MSG_NO = String(i + 1).padStart(6, '0'); });
   return lines;
 }
 
 /**
- * Erfolgsmeldung des echten BAPI_PO_CREATE1: Nachricht 311 der Klasse
- * 06 („Normalbestellung unter der Nummer & angelegt"), Bestellnummer
+ * Success message of the real BAPI_PO_CREATE1: message 311 of class
+ * 06 ("Standard purchase order created under number &"), purchase order number
  * in MESSAGE_V1.
  */
 function successLine(poNumber) {
@@ -131,10 +131,10 @@ function successLine(poNumber) {
 }
 
 /**
- * Ausnahmen-Katalog: gibt alle zutreffenden RETURN-Zeilen zurueck
- * (Kopf-Pruefungen zuerst, dann Positionen). Nummern sind Mock-Werte.
- * Kopf-Zeilen tragen PARAMETER 'POHEADER' / ROW 0, Positions-Zeilen
- * PARAMETER 'POITEM' / ROW = Positionsnummer (10, 20, ...).
+ * Exception catalogue: returns all applicable RETURN lines
+ * (header checks first, then items). Numbers are mock values.
+ * Header lines carry PARAMETER 'POHEADER' / ROW 0, item lines
+ * PARAMETER 'POITEM' / ROW = item number (10, 20, ...).
  */
 function runChecks(request, items) {
   const lines = [];
@@ -146,32 +146,32 @@ function runChecks(request, items) {
   const supplier = md.supplierInfo(request.supplierName);
   const total = items.reduce((s, i) => s + Number(i.quantity) * Number(i.unitPrice), 0);
 
-  // --- Kopf-Pruefungen ------------------------------------------------------
-  // 1) Betrieb geschlossen
+  // --- Header checks ------------------------------------------------------
+  // 1) Operation closed
   if (plantInfo && !plantInfo.open)
     E('213', `Betrieb ${plant} (${shortName(plantInfo.name)}) ist geschlossen — keine Bestellung möglich`);
-  // 2) Angebot abgelaufen ("Gültig bis" in der Vergangenheit)
+  // 2) Quote expired ("valid until" in the past)
   if (request.quoteValidTo && new Date(request.quoteValidTo) < new Date(new Date().toDateString()))
     E('214', `Angebot abgelaufen (gültig bis ${fmtDate(request.quoteValidTo)}) — neues Angebot anfordern`);
-  // 3) Lieferant gesperrt (Stammsatz-Merkmal oder Namens-Heuristik)
+  // 3) Supplier blocked (master record attribute or name heuristic)
   if (supplier.blocked)
     E('212', 'Lieferant ist gesperrt – Bestellung kann nicht angelegt werden (Mock-Prüfung)');
-  // 4) Freigabe-Limit ueberschritten (Kompetenzordnung)
+  // 4) Approval limit exceeded (authority rules)
   if (total > md.APPROVAL_LIMIT)
     E('898', `Gesamtbetrag ${chf(total)} überschreitet das Freigabe-Limit von ${chf(md.APPROVAL_LIMIT)} — Freigabe durch Leiter Einkauf erforderlich (Kompetenzordnung)`);
-  // 5) Mindestbestellwert nicht erreicht (lieferantenspezifisch, sonst global)
+  // 5) Minimum order value not reached (supplier-specific, otherwise global)
   const minOrder = supplier.minOrderValue != null ? supplier.minOrderValue : md.SUPPLIER_TERMS.minOrderValue;
   if (total < minOrder)
     E('215', `Mindestbestellwert des Lieferanten nicht erreicht (Mindestbestellwert ${chf(minOrder)}, Gesamtbetrag ${chf(total)})`);
-  // 6) Filial-Budget ueberschritten
+  // 6) Store budget exceeded
   if (plantInfo && total > plantInfo.budgetRemaining)
     E('216', `Budget der Filiale überschritten (Restbudget ${chf(plantInfo.budgetRemaining)}, Bestellbetrag ${chf(total)})`);
-  // 15) Fremdwaehrung: Angebot nicht in CHF -> nur Warnung
+  // 15) Foreign currency: quote not in CHF -> warning only
   if (request.currency && request.currency !== 'CHF')
     W('223', `Angebot in ${request.currency} — Bestellung erfolgt in CHF, Kurs prüfen`);
-  // 13) Liefertage des Lieferanten (Stammsatz, z. B. Baeckerei: nur Mo/Mi/Fr) -> Warnung
+  // 13) Supplier delivery days (master record, e.g. bakery: only Mon/Wed/Fri) -> warning
   if (supplier.deliveryDays && request.deliveryDate) {
-    const wd = new Date(request.deliveryDate).getUTCDay(); // 1=Mo, 3=Mi, 5=Fr
+    const wd = new Date(request.deliveryDate).getUTCDay(); // 1=Mon, 3=Wed, 5=Fri
     if (!supplier.deliveryDays.includes(wd)) {
       const dayNames = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa', 0: 'So' };
       const daysText = supplier.deliveryDays.map((d) => dayNames[d]).join('/');
@@ -179,24 +179,24 @@ function runChecks(request, items) {
     }
   }
 
-  // --- Positions-Pruefungen -------------------------------------------------
+  // --- Item checks -------------------------------------------------
   items.forEach((it, idx) => {
     const pos = (idx + 1) * 10;
     const nr = it.materialNumber;
-    // 7) Freitextposition ohne Materialnummer
+    // 7) Free-text item without a material number
     if (!nr) {
       E('217', `Position ${pos} ohne Materialnummer ("${it.materialText}") — Materialstamm prüfen (Freitextposition)`, 'POITEM', pos);
       return;
     }
     const mat = md.MATERIALS[nr];
-    // 8) Material nicht im Materialstamm
+    // 8) Material not in the material master
     if (!mat) {
       E('218', `Material ${nr} ("${it.materialText}") nicht im Materialstamm gefunden`, 'POITEM', pos);
       return;
     }
-    // 9) Material fuer die Filiale nicht gelistet
-    // 12) Saisonale Listung (z. B. Weihnachtsbaum nur 01.11.–31.12.):
-    //     geprueft wird gegen den Liefertermin des Antrags.
+    // 9) Material not listed for the store
+    // 12) Seasonal listing (e.g. Christmas tree only 01.11.–31.12.):
+    //     checked against the delivery date of the request.
     if (mat.seasonal) {
       if (!mat.seasonal.plants.includes(plant)) {
         E('219', `Material ${nr} ("${it.materialText}") für Filiale ${plant} (${shortName(plantInfo ? plantInfo.name : '')}) nicht gelistet`, 'POITEM', pos);
@@ -208,21 +208,21 @@ function runChecks(request, items) {
         E('222', `Material ${nr} ("${it.materialText}") nur saisonal gelistet (01.11.–31.12.) — Liefertermin ${fmtDate(request.deliveryDate)} ausserhalb des Listungszeitraums`, 'POITEM', pos);
         return;
       }
-      // innerhalb der Saison: Listung ok, weitere Pruefungen laufen weiter
+      // within the season: listing ok, further checks continue
     } else if (!mat.listedIn.includes(plant)) {
       E('219', `Material ${nr} ("${it.materialText}") für Filiale ${plant} (${shortName(plantInfo ? plantInfo.name : '')}) nicht gelistet`, 'POITEM', pos);
       return;
     }
-    // 10) Preisabweichung gegenueber Vertragspreis > 10 % -> nur Warnung
+    // 10) Price deviation vs. contract price > 10 % -> warning only
     if (mat.contractPrice > 0) {
       const dev = ((Number(it.unitPrice) - mat.contractPrice) / mat.contractPrice) * 100;
       if (dev > 10)
         W('220', `Preisabweichung bei "${it.materialText}": Angebotspreis ${chf(it.unitPrice)} liegt ${dev.toFixed(0)} % über Vertragspreis ${chf(mat.contractPrice)}`, 'POITEM', pos);
     }
-    // 14) MwSt-Satz: Lebensmittel in der Schweiz 2.6 % (statt 8.1 %) -> Warnung
+    // 14) VAT rate: food in Switzerland 2.6 % (instead of 8.1 %) -> warning
     if (mat.food && it.vatRate != null && Math.abs(Number(it.vatRate) - 2.6) > 0.01)
       W('225', `MwSt-Satz prüfen: Lebensmittel 2.6 % erwartet (Position "${it.materialText}" mit ${Number(it.vatRate).toFixed(1)} % erfasst)`, 'POITEM', pos);
-    // 11) Verpackungseinheit verletzt
+    // 11) Packaging unit violated
     if (mat.packSize && Number(it.quantity) % mat.packSize !== 0)
       E('221', `Material ${nr} ("${it.materialText}") nur in Verpackungseinheiten zu ${mat.packSize} bestellbar (Menge ${Number(it.quantity)})`, 'POITEM', pos);
   });
@@ -230,20 +230,20 @@ function runChecks(request, items) {
   return lines;
 }
 
-let counter = 4500000123; // laeuft nur im Prozess – Mock-Nummernkreis
+let counter = 4500000123; // runs only in the process – mock number range
 
 function create(request, items, actor) {
   const payload = buildBapiPayload(request, items, { actor });
   const checkLines = runChecks(request, items);
   const firstError = checkLines.find((l) => l.TYPE === 'E');
   if (firstError) {
-    // Keine Anlage. Der Aufrufer laesst den Status auf "Freigegeben",
-    // damit der Antrag korrigiert und die Anlage wiederholt werden kann.
+    // No creation. The caller leaves the status at "Freigegeben",
+    // so the request can be corrected and creation repeated.
     return { ok: false, payload, returnTable: finalizeReturn(checkLines), error: firstError.MESSAGE };
   }
   const poNumber = String(counter++);
   const returnTable = finalizeReturn([...checkLines, successLine(poNumber)]);
-  // EXPURCHASEORDER = Export-Parameter des echten BAPI mit der neuen Nummer.
+  // EXPURCHASEORDER = export parameter of the real BAPI with the new number.
   return { ok: true, payload, poNumber, expurchaseorder: poNumber, returnTable };
 }
 

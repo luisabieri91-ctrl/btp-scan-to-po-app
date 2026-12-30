@@ -1,30 +1,30 @@
 using ScanToPoService from '../../srv/service';
 
 /*
- * Analytical List Page (ALP): drittes Frontend auf demselben Service.
- * Haupt-Chart = Saeulen "Betrag pro Filiale" (plant / Summe totalAmount,
- * gleiche Auswertung wie das Visual-Filter-Chart der Freestyle-App),
- * darunter die Antrags-Tabelle; Klick auf eine Saeule filtert die
- * Tabelle. Dazu drei Visual Filter in der Filterleiste: "Betrag pro
- * Status", "Betrag pro Lieferant" und "Betrag pro Quelle" (§23) –
- * die ALP ist die Controlling-Übersicht: mehrere Aggregations-
- * Perspektiven mit Summen, Klick auf jeden Visual Filter und jede
- * Säule filtert Haupt-Chart und Tabelle gemeinsam.
+ * Analytical List Page (ALP): third frontend on the same service.
+ * Main chart = columns "Amount per store" (plant / sum of totalAmount,
+ * same evaluation as the visual filter chart of the Freestyle app),
+ * below it the request table; clicking a column filters the
+ * table. Plus three visual filters in the filter bar: "Amount per
+ * status", "Amount per supplier" and "Amount per source" (§23) –
+ * the ALP is the controlling overview: several aggregation
+ * perspectives with totals, clicking any visual filter and any
+ * column filters the main chart and the table together.
  *
- * Alle Annotationen hier tragen Qualifier, damit sie die (qualifier-losen)
- * Annotationen der List-Report-App in app/fiori-elements/annotations.cds
- * nicht veraendern; beide Apps teilen sich Entitaet und LineItem.
+ * All annotations here carry qualifiers so that they do not change the
+ * (qualifier-less) annotations of the List Report app in
+ * app/fiori-elements/annotations.cds; both apps share entity and LineItem.
  *
- * Warum hier Charts funktionieren, in der FE-List-Report-App aber nicht:
- * Die FE-Makros laden fuer Charts die Bibliothek sap.chart. Das
- * oeffentliche UI5-CDN liefert sap.chart fuer 1.120.0 nicht aus (404 auf
- * die Einzeldateien -> ModuleError -> weisse Seite, s. LOCAL_RUN.md §9).
- * Diese App startet deshalb mit UI5 1.120.54, wo das CDN die
- * sap.chart-Dateien ausliefert (per HTTP-Check verifiziert).
+ * Why charts work here but not in the FE List Report app:
+ * The FE macros load the sap.chart library for charts. The
+ * public UI5 CDN does not serve sap.chart for 1.120.0 (404 on
+ * the individual files -> ModuleError -> blank page, see LOCAL_RUN.md §9).
+ * This app therefore starts with UI5 1.120.54, where the CDN does
+ * serve the sap.chart files (verified via HTTP check).
  *
- * OData V4 braucht fuer FE-Charts eine dynamische Measure:
- * Analytics.AggregatedProperty + DynamicMeasure im Chart (statt einer
- * festen Measure). Die Aggregation selbst laeuft serverseitig per
+ * OData V4 needs a dynamic measure for FE charts:
+ * Analytics.AggregatedProperty + DynamicMeasure in the chart (instead of a
+ * fixed measure). The aggregation itself runs server-side via
  * $apply (groupby plant, aggregate totalAmount with sum).
  */
 
@@ -37,7 +37,7 @@ annotate ScanToPoService.PurchaseRequests with @(
     ![@Common.Label]    : 'Betrag (Summe)'
   },
 
-  // Haupt-Chart: Saeulen pro Filiale (Werk)
+  // Main chart: columns per store (plant)
   UI.Chart #ByPlant: {
     $Type              : 'UI.ChartDefinitionType',
     Title              : 'Betrag pro Filiale',
@@ -56,16 +56,16 @@ annotate ScanToPoService.PurchaseRequests with @(
     }]
   },
 
-  // Praesentation der ALP: primaer das Chart, sekundaer die Tabelle
-  // (beide views-Pfade im Manifest zeigen auf diese Variante; die
-  // Tabelle zieht ihre Spalten aus dem qualifier-losen @UI.LineItem).
+  // Presentation of the ALP: primarily the chart, secondarily the table
+  // (both views paths in the manifest point to this variant; the
+  // table takes its columns from the qualifier-less @UI.LineItem).
   UI.PresentationVariant #AlpMain: {
     $Type         : 'UI.PresentationVariantType',
     Text          : 'Filiale',
     Visualizations: ['@UI.Chart#ByPlant', '@UI.LineItem']
   },
 
-  // Visual Filter: Balken pro Status (Dimension = Filterfeld status)
+  // Visual filter: bars per status (dimension = filter field status)
   UI.Chart #ByStatus: {
     $Type              : 'UI.ChartDefinitionType',
     Title              : 'Betrag pro Status',
@@ -89,20 +89,20 @@ annotate ScanToPoService.PurchaseRequests with @(
   },
 
   // ------------------------------------------------------------------
-  // Weitere Analyse-Perspektiven als VISUAL FILTER in der Filterleiste
-  // (§23): Die ALP ist die Controlling-/Übersichtsebene. Mehrere Views
-  // (Tabs) über Manifest-views.paths unterstützt die ALP-Variante des
-  // List Report in UI5 1.120 nicht ohne Verlust der Tabelle – der
-  // kanonische ALP-Weg für weitere Perspektiven sind zusätzliche
-  // Visual Filter: je ein Mini-Chart mit Summen pro Dimension, Klick
-  // auf einen Balken/ ein Segment filtert Haupt-Chart UND Tabelle
-  // (gleiches Verhalten wie der Status-Visual-Filter aus §19).
+  // Further analysis perspectives as VISUAL FILTERS in the filter bar
+  // (§23): The ALP is the controlling/overview level. The ALP variant of
+  // the List Report in UI5 1.120 does not support multiple views
+  // (tabs) via manifest views.paths without losing the table – the
+  // canonical ALP way for further perspectives is additional
+  // visual filters: one mini chart each with totals per dimension, clicking
+  // a bar / a segment filters the main chart AND the table
+  // (same behaviour as the status visual filter from §19).
   // ------------------------------------------------------------------
 
-  // Visual Filter "Lieferant": Balken-Chart in der Filterleiste
-  // (parallel zum Status-Visual-Filter) – Balken anklicken filtert die
-  // ganze Seite auf diesen Lieferanten. Zeigt die Top-Lieferanten nach
-  // Betrag (Spitzenreiter Retail Bedarf AG mit CHF 9'054).
+  // Visual filter "Supplier": bar chart in the filter bar
+  // (parallel to the status visual filter) – clicking a bar filters the
+  // whole page to this supplier. Shows the top suppliers by
+  // amount (leader Retail Bedarf AG with CHF 9'054).
   UI.Chart #BySupplierFilter: {
     $Type              : 'UI.ChartDefinitionType',
     Title              : 'Betrag pro Lieferant',
@@ -125,13 +125,13 @@ annotate ScanToPoService.PurchaseRequests with @(
     Visualizations: ['@UI.Chart#BySupplierFilter']
   },
 
-  // Visual Filter "Quelle": Balken Betrag pro Eingangskanal
-  // (PDF CHF 11'229 / Email CHF 5'436 / Photo CHF 2'410) – Balken
-  // anklicken filtert die ganze Seite auf diesen Kanal.
-  // Hinweis: Donut ist als Visual-Filter-Chart NICHT erlaubt (FE
-  // meldet "Chart type is not supported for visual filters. Use a
-  // line chart or a bar chart.") – deshalb hier #Bar wie bei den
-  // anderen beiden Visual Filtern.
+  // Visual filter "Source": bars of amount per intake channel
+  // (PDF CHF 11'229 / Email CHF 5'436 / Photo CHF 2'410) – clicking a bar
+  // filters the whole page to this channel.
+  // Note: Donut is NOT allowed as a visual filter chart (FE
+  // reports "Chart type is not supported for visual filters. Use a
+  // line chart or a bar chart.") – therefore #Bar here as with the
+  // other two visual filters.
   UI.Chart #BySourceFilter: {
     $Type              : 'UI.ChartDefinitionType',
     Title              : 'Betrag pro Quelle',
@@ -155,10 +155,10 @@ annotate ScanToPoService.PurchaseRequests with @(
   }
 );
 
-// Visual Filter haengt an der qualifizierten Werteliste des Filterfelds
-// status: CollectionPath = die Entitaet selbst (Distinct-Statuswerte),
-// PresentationVariantQualifier verweist auf Chart/PV #ByStatus oben.
-// Das Manifest der ALP aktiviert ihn unter SelectionFields.filterFields.
+// The visual filter hangs on the qualified value list of the filter field
+// status: CollectionPath = the entity itself (distinct status values),
+// PresentationVariantQualifier refers to chart/PV #ByStatus above.
+// The ALP manifest activates it under SelectionFields.filterFields.
 annotate ScanToPoService.PurchaseRequests with {
   status @Common.ValueList #VisualFilter: {
     $Type                       : 'Common.ValueListType',
@@ -171,11 +171,11 @@ annotate ScanToPoService.PurchaseRequests with {
     }]
   };
 
-  // Visual Filter "Lieferant": qualifizierte Werteliste auf demselben
-  // Filterfeld; Qualifier #VisualFilter, PV-Qualifier BySupplierFilter.
-  // ACHTUNG: Die List-Report-App nutzt fuer supplierName ihre eigene,
-  // qualifier-lose Werteliste – diese hier ist nur in der ALP aktiv
-  // (Manifest filterFields der ALP zeigt auf #VisualFilter).
+  // Visual filter "Supplier": qualified value list on the same
+  // filter field; qualifier #VisualFilter, PV qualifier BySupplierFilter.
+  // ATTENTION: The List Report app uses its own qualifier-less value list
+  // for supplierName – this one here is only active in the ALP
+  // (the ALP manifest filterFields points to #VisualFilter).
   supplierName @Common.ValueList #VisualFilter: {
     $Type                       : 'Common.ValueListType',
     CollectionPath              : 'PurchaseRequests',
@@ -187,7 +187,7 @@ annotate ScanToPoService.PurchaseRequests with {
     }]
   };
 
-  // Visual Filter "Quelle": PV-Qualifier BySourceFilter (Balken oben).
+  // Visual filter "Source": PV qualifier BySourceFilter (bars above).
   sourceType @Common.ValueList #VisualFilter: {
     $Type                       : 'Common.ValueListType',
     CollectionPath              : 'PurchaseRequests',

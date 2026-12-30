@@ -19,10 +19,10 @@ sap.ui.define([
 ], function (Controller, MessageToast, MessageBox, MessageStrip, Dialog, Button, Label,
   Input, TextArea, MultiComboBox, CheckBox, VBox, Item, Filter, FilterOperator, Sorter, JSONModel) {
   "use strict";
-  // Review-Flow mit Funktionstrennung: jede CAP-Action bekommt die ID des
-  // aktiven Demo-Benutzers (Session-Modell) als userId; der Server prueft
-  // Rolle + Vier-Augen-Regeln und liefert verstaendliche Fehlermeldungen,
-  // die hier per MessageBox angezeigt werden.
+  // Review flow with segregation of duties: every CAP action receives the ID of the
+  // active demo user (session model) as userId; the server checks
+  // role + four-eyes rules and returns understandable error messages,
+  // which are displayed here via MessageBox.
   var USERS = {
     USER01: "Anna Erfasser (USER01)",
     USER02: "Peter Prüfer (USER02)",
@@ -31,13 +31,13 @@ sap.ui.define([
   };
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
 
-  // Verstaendlichen Fehlertext aus einem OData-V4-Rejection-Fehler
-  // holen: Bei Aktionsfehlern im $batch traegt e.message oft nur das
-  // generische "Error" (so sah die Benutzerin einen leeren Error-
-  // Dialog), waehrend die echte deutsche Server-Meldung in
-  // e.error.message bzw. e.error.details[] steckt. Reihenfolge:
-  // Details -> error.message -> e.message; ein generisches "Error"
-  // wird nie allein angezeigt.
+  // Get an understandable error text from an OData V4 rejection error:
+  // For action errors in the $batch, e.message often carries only the
+  // generic "Error" (this is how the user saw an empty error
+  // dialog), while the real German server message is in
+  // e.error.message or e.error.details[]. Order:
+  // details -> error.message -> e.message; a generic "Error"
+  // is never displayed on its own.
   function fnErrorText(e) {
     if (!e) { return "Unbekannter Fehler."; }
     var oErr = e.error || {};
@@ -61,44 +61,44 @@ sap.ui.define([
 
   return Controller.extend("scan2po.review.controller.Detail", {
 
-    // Route "detail" (request/{ID}/{IsActiveEntity}): die View wird hier
-    // explizit an die gewaehlte PurchaseRequest-Instanz gebunden. Ohne
-    // diese Bindung bleibt die Detailansicht leer und die Aktions-Buttons
-    // haben keinen Binding-Context.
+    // Route "detail" (request/{ID}/{IsActiveEntity}): the view is bound here
+    // explicitly to the selected PurchaseRequest instance. Without
+    // this binding the detail view stays empty and the action buttons
+    // have no binding context.
     onInit: function () {
       this.getOwnerComponent().getRouter().getRoute("detail")
         .attachPatternMatched(this._onPatternMatched, this);
-      // Anzeige-Modell fuer die Summenzeile der Positionen-Tabelle und
-      // die Original-Beleg-Karte (welcher der drei Zustaende gilt,
-      // entscheidet _loadDocInfo pro Antrag). itemsEditable steuert die
-      // Inline-Editierung der Positionen (Eingabefelder nur im Status
-      // Entwurf, sonst Text), hasUnsavedItemChanges die Sichtbarkeit
-      // des Speichern-Buttons.
+      // Display model for the totals row of the items table and
+      // the original document card (which of the three states applies
+      // is decided by _loadDocInfo per request). itemsEditable controls the
+      // inline editing of the items (input fields only in status
+      // Entwurf, otherwise text), hasUnsavedItemChanges the visibility
+      // of the Save button.
       this.getView().setModel(new JSONModel({
         itemsTotalText: "",
         hasDoc: false, docUrl: "", isSample: false, noDoc: false,
         itemsEditable: false, hasUnsavedItemChanges: false,
         sentEmails: [], sentEmailsEmpty: true
       }), "detail");
-      // IDs der per Inline-Editierung geaenderten Positionen (Dirty-
-      // Markierung + Speichern-Button), pro Antrag frisch.
+      // IDs of the items changed via inline editing (dirty
+      // marker + Save button), fresh per request.
       this._dirtyItemIds = new Set();
       this.byId("itemsTable").attachUpdateFinished(this._updateItemsTotal, this);
-      // Bestell-Abschnitt (BAPI_PO_CREATE1): Die Bindings auf die
-      // purchaseOrder-Navigation starten ausgesetzt. Ohne angelegte
-      // Bestellung wuerden die Tabellen sonst GET-Requests auf
-      // .../purchaseOrder/items bzw. .../returnLines absetzen, die der
-      // Server (OData-konform) mit 404 beantwortet – sichtbar als
-      // generischer „Not Found"-Fehlerdialog des V4-Modells, obwohl der
-      // Abschnitt per visible-Binding gar nicht angezeigt wird.
-      // _syncPoBindings gibt die Bindings erst frei, wenn zum Antrag
-      // eine Bestellung existiert (poNumber gesetzt).
+      // Purchase order section (BAPI_PO_CREATE1): the bindings to the
+      // purchaseOrder navigation start suspended. Without a created
+      // purchase order the tables would otherwise fire GET requests to
+      // .../purchaseOrder/items or .../returnLines, which the
+      // server answers (OData-compliant) with 404 – visible as
+      // generic "Not Found" error dialog of the V4 model, although the
+      // section is not displayed at all via its visible binding.
+      // _syncPoBindings only releases the bindings when a purchase order
+      // exists for the request (poNumber set).
       this._setPoBindingsSuspended(true);
     },
 
-    // Summe der Positions-Gesamtpreise fuer die Summenzeile der Tabelle;
-    // wird bei jedem Tabellen-Update und nach Feld-Aenderungen neu
-    // berechnet (Anzeige only, der Server validiert die Summen selbst).
+    // Sum of the item total prices for the totals row of the table;
+    // recalculated on every table update and after field changes
+    // (display only, the server validates the totals itself).
     _updateItemsTotal: function () {
       var oTable = this.byId("itemsTable");
       if (!oTable) { return; }
@@ -114,17 +114,17 @@ sap.ui.define([
       this.getView().getModel("detail").setProperty("/itemsTotalText", sText);
     },
 
-    // --- Inline-Editierung der Positionen --------------------------------
-    // Editierbar sind Menge/Einzelpreis (und wie bisher der Material-
-    // text) NUR im Status Entwurf; die View zeigt dafuer Eingabefelder
-    // statt Text (detail>/itemsEditable). Alle Aenderungen sammeln sich
-    // lokal in der Update-Gruppe "itemChanges" der Tabellen-Bindung
-    // (kein Auto-Submit) und gehen erst per "Änderungen speichern" an
-    // den Server – als Aktion correctItems, nicht als Positions-PATCH:
-    // Das OData-V4-Modell submittet keine Aenderungen an Kind-Entitaeten
-    // eines aktiven Draft-Wurzelknotens (submitBatch bleibt haengen).
-    // Die drei Bindings des Bestell-Abschnitts (Formular-Element-
-    // Bindung auf purchaseOrder, Positionen- und RETURN-Tabelle).
+    // --- Inline editing of the items --------------------------------
+    // Editable are quantity/unit price (and, as before, the material
+    // text) ONLY in status Entwurf; the view shows input fields for this
+    // instead of text (detail>/itemsEditable). All changes collect
+    // locally in the update group "itemChanges" of the table binding
+    // (no auto-submit) and only go to the server via "Save changes"
+    // – as action correctItems, not as an item PATCH:
+    // The OData V4 model does not submit changes to child entities
+    // of an active draft root node (submitBatch hangs).
+    // The three bindings of the purchase order section (form element
+    // binding on purchaseOrder, items and RETURN table).
     _poBindings: function () {
       if (!this._aPoBindings) {
         var a = [];
@@ -147,19 +147,19 @@ sap.ui.define([
       });
     },
 
-    // Bindings des Bestell-Abschnitts nur freigeben, wenn zum Antrag
-    // eine Bestellung existiert; sonst ausgesetzt lassen (siehe onInit).
+    // Only release the bindings of the purchase order section when
+    // a purchase order exists for the request; otherwise leave suspended (see onInit).
     _syncPoBindings: function () {
       var oCtx = this.getView().getBindingContext();
       if (!oCtx) { this._setPoBindingsSuspended(true); return; }
       var sPo = oCtx.getProperty("poNumber");
       if (sPo == null && oCtx.requestObject) {
-        // Kontext gesetzt, Daten noch nicht geladen: nach dem Laden
-        // erneut synchronisieren (gleiches Muster wie _syncItemsEditable).
+        // Context set, data not yet loaded: after loading
+        // synchronise again (same pattern as _syncItemsEditable).
         var that = this;
         oCtx.requestObject().then(function () {
           that._setPoBindingsSuspended(!oCtx.getProperty("poNumber"));
-        }).catch(function () { /* Bindings bleiben ausgesetzt */ });
+        }).catch(function () { /* Bindings remain suspended */ });
         return;
       }
       this._setPoBindingsSuspended(!sPo);
@@ -170,14 +170,14 @@ sap.ui.define([
       var sStatus = oCtx ? oCtx.getProperty("status") : null;
       var oDetail = this.getView().getModel("detail");
       if (sStatus == null && oCtx && oCtx.requestObject) {
-        // Kontext gesetzt, Daten aber noch nicht geladen (das Change-
-        // Event der Element-Bindung kann vor dem Anhaengen des Listeners
-        // feuern): Sobald das Objekt da ist, erneut synchronisieren.
+        // Context set, but data not yet loaded (the change
+        // event of the element binding can fire before the listener is attached):
+        // As soon as the object is there, synchronise again.
         var that = this;
         oCtx.requestObject().then(function () {
           oDetail.setProperty("/itemsEditable",
             oCtx.getProperty("status") === "Entwurf");
-        }).catch(function () { /* Status bleibt nicht-editierbar */ });
+        }).catch(function () { /* Status remains non-editable */ });
         return;
       }
       oDetail.setProperty("/itemsEditable", sStatus === "Entwurf");
@@ -195,21 +195,21 @@ sap.ui.define([
       oTable.getItems().forEach(function (oRow) { oRow.setHighlight("None"); });
     },
 
-    // Alle offenen Positions-Aenderungen speichern (eine Aktion). Der
-    // Server rechnet Summen nach und validiert; Erfolg -> Kopf- und
-    // Tabellen-Refresh (Gesamtbetrag, Summenzeile und Ausnahmen kommen
-    // frisch vom Server). Ablehnung -> echte deutsche Server-Meldung
-    // im Dialog und alle Zellen auf den zuletzt gespeicherten Stand
-    // zurueck (resetChanges der Gruppe), DB bleibt unveraendert.
+    // Save all open item changes (one action). The
+    // server recalculates totals and validates; success -> header and
+    // table refresh (total amount, totals row and exceptions come
+    // fresh from the server). Rejection -> real German server message
+    // in the dialog and all cells back to the last saved state
+    // (resetChanges of the group), DB remains unchanged.
     onSaveItems: function () {
       var oModel = this.getView().getModel();
       var oReqCtx = this.getView().getBindingContext();
       var oTable = this.byId("itemsTable");
       var that = this;
       if (!oReqCtx || !oTable) { return; }
-      // Korrekturen aus den Zeilen-Kontexten der geaenderten Positionen
-      // zusammenstellen; die Werte stehen als offene Aenderungen in der
-      // Update-Gruppe "itemChanges" auf den Kontexten.
+      // Collect corrections from the row contexts of the changed items;
+      // the values are held as open changes in the
+      // update group "itemChanges" on the contexts.
       var aCorrections = [];
       oTable.getItems().forEach(function (oRow) {
         var oCtx = oRow.getBindingContext();
@@ -226,10 +226,10 @@ sap.ui.define([
       var oAction = oModel.bindContext("/correctItems(...)", oReqCtx);
       oAction.setParameter("requestID", oReqCtx.getProperty("ID"));
       oAction.setParameter("corrections", aCorrections);
-      // Offene Modell-Aenderungen verwerfen und den Kopf-Kontext neu
-      // laden – sein Refresh zieht die Kind-Bindungen (Positionen,
-      // Ausnahmen) mit; ein direktes refresh() auf der relativen
-      // Items-Bindung lehnt das V4-Modell ab ("Refresh on this binding
+      // Discard open model changes and reload the header context
+      // – its refresh pulls the child bindings (items,
+      // exceptions) along; a direct refresh() on the relative
+      // items binding is rejected by the V4 model ("Refresh on this binding
       // is not supported").
       var fnRevert = function () {
         if (oModel.resetChanges) { oModel.resetChanges("itemChanges"); }
@@ -252,15 +252,15 @@ sap.ui.define([
       var oArgs = oEvent.getParameter("arguments") || {};
       var sPath = "/PurchaseRequests(ID=" + oArgs.ID +
         ",IsActiveEntity=" + (oArgs.IsActiveEntity === "true") + ")";
-      // Vor dem Binden erneut aussetzen: Beim Wechsel von einem Antrag
-      // mit Bestellung zu einem ohne duerfen die Bestell-Bindings nicht
-      // mit dem neuen Kontext feuern, bevor _syncPoBindings sie prueft.
+      // Suspend again before binding: when switching from a request
+      // with a purchase order to one without, the PO bindings must not
+      // fire with the new context before _syncPoBindings checks them.
       this._setPoBindingsSuspended(true);
       this.getView().bindElement(sPath);
-      // Inline-Editierung pro Antrag zuruecksetzen und die Editier-
-      // barkeit an den Antrags-Status koppeln: Das Change-Event der
-      // Element-Bindung feuert bei jedem (Neu-)Laden und nach jedem
-      // Refresh (z. B. Statuswechsel durch eine Aktion).
+      // Reset inline editing per request and couple the edit-
+      // ability to the request status: the change event of the
+      // element binding fires on every (re)load and after every
+      // refresh (e.g. status change through an action).
       this._dirtyItemIds.clear();
       this._updateSaveState();
       var oEB = this.getView().getElementBinding();
@@ -273,31 +273,31 @@ sap.ui.define([
       this._syncPoBindings();
       var oBox = this.byId("bapiMessages");
       if (oBox) { oBox.destroyItems(); }
-      // NEU-Markierung loeschen: der Antrag gilt ab dem Oeffnen der
-      // Detailansicht als gesehen; die Liste zeigt das Badge danach
-      // nicht mehr (Server setzt isNew zurueck, idempotent).
+      // Clear the NEW marker: the request counts as seen from the opening
+      // of the detail view; the list no longer shows the badge afterwards
+      // (server resets isNew, idempotent).
       if (oArgs.ID) {
         var oSeen = this.getView().getModel().bindContext("/markSeen(...)");
         oSeen.setParameter("requestID", oArgs.ID);
-        oSeen.execute().catch(function () { /* Markierung ist Anzeige, kein Blocker */ });
+        oSeen.execute().catch(function () { /* Marker is display only, not a blocker */ });
         this._loadDocInfo(oArgs.ID, sPath);
         this._loadSentEmails(oArgs.ID);
       }
     },
 
-    // Original-Beleg-Karte: drei Zustaende –
-    // 1) Eigener Upload: Der Beleg liegt als SourceDocument vor -> Link
-    //    auf die Media-URL des Service (liefert die Original-Bytes).
-    // 2) Integriertes Beispiel (Dateiname beispielrechnung.pdf): Link
-    //    auf das hinterlegte Beispiel-PDF der App.
-    // 3) Sonst (Seed-Daten, E-Mail-Mock): ehrlicher Hinweis, dass kein
-    //    Beleg gespeichert ist.
-    // Beide Nachschlage-Requests laufen mit $$groupId "$direct"
-    // (eigene Einzel-Requests, kein $batch): Das erwartete 404 der
-    // SourceDocuments-Abfrage (kein Beleg vorhanden) kann so keine
-    // Batch-Requests der View mitreissen, und die Requests haengen
-    // nicht in einer deferred Gruppe (eine eigene $$groupId wuerde
-    // erst per submitBatch abgeschickt – requestObject liefe nie auf).
+    // Original document card: three states –
+    // 1) Own upload: the document exists as a SourceDocument -> link
+    //    to the media URL of the service (serves the original bytes).
+    // 2) Built-in example (file name beispielrechnung.pdf): link
+    //    to the example PDF stored in the app.
+    // 3) Otherwise (seed data, email mock): honest note that no
+    //    document is stored.
+    // Both lookup requests run with $$groupId "$direct"
+    // (separate individual requests, no $batch): the expected 404 of the
+    // SourceDocuments query (no document present) cannot drag along
+    // batch requests of the view this way, and the requests do not hang
+    // in a deferred group (a separate $$groupId would only be sent
+    // via submitBatch – requestObject would never run).
     _loadDocInfo: function (sID, sPath) {
       var oModel = this.getView().getModel();
       var oDetail = this.getView().getModel("detail");
@@ -324,36 +324,36 @@ sap.ui.define([
       });
     },
 
-    // --- Formatter fuer die Ablauf-/Historie-Anzeige -----------------------
+    // --- Formatters for the process/history display -----------------------
     fmtUser: function (sId) { return sId ? (USERS[sId] || sId) : "–"; },
-    // Betrag: Schweizer Zahlenformat (1'312.00); Waehrung steht separat
+    // Amount: Swiss number format (1'312.00); currency is shown separately
     fmtAmount: function (v) {
       if (v === null || v === undefined || v === "") { return "–"; }
       return Number(v).toLocaleString("de-CH",
         { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     },
-    // Menge in der Nur-Lese-Anzeige (Inline-Editierung ausserhalb des
-    // Entwurfs): Schweizer Gruppierung, bis zu 3 Dezimalstellen.
+    // Quantity in the read-only display (inline editing outside the
+    // draft): Swiss grouping, up to 3 decimal places.
     fmtQuantity: function (v) {
       if (v === null || v === undefined || v === "") { return "–"; }
       return Number(v).toLocaleString("de-CH", { maximumFractionDigits: 3 });
     },
-    // Confidence als Prozentwert ("93 %") statt roher Dezimalzahl
-    // ("0.930") – die Farbe (Warning/Success) setzt die View per
-    // Expression Binding auf denselben Rohwert.
+    // Confidence as a percentage value ("93 %") instead of the raw decimal
+    // ("0.930") – the view sets the colour (Warning/Success) via
+    // expression binding on the same raw value.
     fmtConfidence: function (v) {
       if (v === null || v === undefined || v === "") { return "–"; }
       return Math.round(Number(v) * 100) + " %";
     },
-    // Sichtbarkeit des "Bestätigen"-Buttons als Formatter statt als
-    // zusammengesetzter Expression Binding: Die Expression
-    // ${confidence} < 0.8 && ${confirmed} !== true wertete in der
-    // real gerenderten App fuer confidence 0.93 faelschlich true aus
-    // (Button trotz hoher Confidence sichtbar – per Headless-Render
-    // nachgemessen, Gleichheits-Expressions daneben arbeiten korrekt).
-    // Der Formatter erhaelt per targetType 'any' die Rohwerte und
-    // entscheidet exakt: Button nur, wenn die Position bestaetigt
-    // werden MUSS (Confidence < 0.80) und noch nicht bestaetigt ist.
+    // Visibility of the "Confirm" button as a formatter instead of a
+    // composite expression binding: the expression
+    // ${confidence} < 0.8 && ${confirmed} !== true evaluated in the
+    // real rendered app falsely to true for confidence 0.93
+    // (button visible despite high confidence – measured via headless
+    // render, equality expressions next to it work correctly).
+    // The formatter receives the raw values via targetType 'any' and
+    // decides exactly: button only if the item must be confirmed
+    // (confidence < 0.80) and is not confirmed yet.
     fmtConfirmVisible: function (fConfidence, bConfirmed) {
       return Number(fConfidence) < 0.8 && bConfirmed !== true;
     },
@@ -382,12 +382,12 @@ sap.ui.define([
       return this.getOwnerComponent().getModel("session").getProperty("/currentUserId");
     },
 
-    // Menge/Einzelpreis geaendert -> Positionssumme sofort nachrechnen,
-    // damit Kopf- und Positionssummen konsistent bleiben (Server validiert).
-    // Die Aenderung geht NICHT sofort an den Server: Sie sammelt sich in
-    // der Update-Gruppe "itemChanges" und wird erst per "Änderungen
-    // speichern" abgeschickt (onSaveItems). Die Zeile wird als geaendert
-    // markiert (Highlight-Balken) und der Speichern-Button eingeblendet.
+    // Quantity/unit price changed -> recalculate the item total immediately,
+    // so that header and item totals stay consistent (server validates).
+    // The change does NOT go to the server immediately: it collects in
+    // the update group "itemChanges" and is only sent via "Save
+    // changes" (onSaveItems). The row is marked as changed
+    // (highlight bar) and the Save button is shown.
     onItemFieldChange: function (oEvent) {
       var oCtx = oEvent.getSource().getBindingContext();
       var fQty = parseFloat(oCtx.getProperty("quantity"));
@@ -424,14 +424,14 @@ sap.ui.define([
     onMarkReviewed: function () { this._callAction("/markReviewed"); },
     onRelease: function () { this._callAction("/release"); },
 
-    // Pflicht-Bestaetigung einer Position mit Confidence < 0.80 (nur Pruefer)
+    // Mandatory confirmation of an item with confidence < 0.80 (reviewer only)
     onConfirmItem: function (oEvent) {
       var oItemCtx = oEvent.getSource().getBindingContext();
       this._callAction("/confirmItem", { itemID: oItemCtx.getProperty("ID") });
     },
 
-    // Bestellung anlegen: danach die BAPI-RETURN-Tabelle als MessageStrips
-    // anzeigen (Erfolg und Fehler gleichermassen).
+    // Create purchase order: afterwards show the BAPI RETURN table as message strips
+    // (success and errors alike).
     onCreatePO: function () {
       var oContext = this.getView().getBindingContext();
       if (!oContext) { MessageBox.error("Kein Antrag geladen."); return; }
@@ -441,7 +441,7 @@ sap.ui.define([
       var that = this;
       oAction.execute().then(function () {
         var oResult = {};
-        try { oResult = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Ergebnis optional */ }
+        try { oResult = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Result optional */ }
         that._showBapiReturn(oResult.bapiReturn);
         if (oResult.poNumber) {
           MessageToast.show("Bestellung " + oResult.poNumber + " angelegt");
@@ -450,12 +450,12 @@ sap.ui.define([
       }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
     },
 
-    // --- E-Mail-Rueckfrage (Demo-Postausgang) ------------------------------
-    // Gesendete Rueckfragen zum Antrag laden (eigene Entitaet SentEmails,
-    // Filter auf request_ID, Anhaenge per $expand). Anzeige ueber das
-    // detail-JSON-Modell – gleiche Lade-Technik wie _loadDocInfo
-    // ($$groupId "$direct", damit ein Fehler hier keine Batch-Requests
-    // der View mitreisst).
+    // --- Email inquiry (demo outbox) ------------------------------
+    // Load the sent inquiries for the request (separate entity SentEmails,
+    // filter on request_ID, attachments via $expand). Display via the
+    // detail JSON model – same loading technique as _loadDocInfo
+    // ($$groupId "$direct", so that an error here does not drag along
+    // batch requests of the view).
     _loadSentEmails: function (sID) {
       var oDetail = this.getView().getModel("detail");
       oDetail.setProperty("/sentEmails", []);
@@ -481,11 +481,11 @@ sap.ui.define([
         });
         oDetail.setProperty("/sentEmails", aRows);
         oDetail.setProperty("/sentEmailsEmpty", aRows.length === 0);
-      }).catch(function () { /* Liste bleibt leer, kein Blocker */ });
+      }).catch(function () { /* List stays empty, not a blocker */ });
     },
 
-    // Anhang aus dem Postausgang herunterladen: Media-URL des Service
-    // liefert die beim Senden generierten Original-Bytes.
+    // Download an attachment from the outbox: the media URL of the service
+    // serves the original bytes generated when sending.
     onAttachmentPress: function (oEvent) {
       var oCtx = oEvent.getSource().getBindingContext("detail");
       var oAtt = oCtx && oCtx.getObject();
@@ -493,8 +493,8 @@ sap.ui.define([
       window.open("/odata/v4/scan-to-po/SentEmailAttachments(" + oAtt.ID + ")/content", "_blank");
     },
 
-    // Dialog oeffnen: Der Server liefert Betreff + vorbe fuellten Text
-    // (Antragsdaten + getroffene Pruefungen) und die Empfaengerliste.
+    // Open dialog: the server provides subject + prefilled text
+    // (request data + checks performed) and the recipient list.
     onEmailInquiry: function () {
       var oReqCtx = this.getView().getBindingContext();
       if (!oReqCtx) { MessageBox.error("Kein Antrag geladen."); return; }
@@ -504,7 +504,7 @@ sap.ui.define([
       oAction.setParameter("userId", this._userId());
       oAction.execute().then(function () {
         var oDraft = {};
-        try { oDraft = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Entwurf optional */ }
+        try { oDraft = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Draft optional */ }
         that._openInquiryDialog(oDraft, oReqCtx.getProperty("ID"));
       }).catch(function (e) { MessageBox.error(fnErrorText(e)); });
     },
@@ -571,8 +571,8 @@ sap.ui.define([
       oDialog.open();
     },
 
-    // Antragsdossier als PDF herunterladen (dieselbe serverseitige
-    // Erzeugung wie der Mail-Anhang; Ergebnis kommt als Base64).
+    // Download the request dossier as a PDF (the same server-side
+    // generation as the mail attachment; result comes as Base64).
     onExportPdf: function () {
       var oReqCtx = this.getView().getBindingContext();
       if (!oReqCtx) { MessageBox.error("Kein Antrag geladen."); return; }
@@ -580,7 +580,7 @@ sap.ui.define([
       oAction.setParameter("requestID", oReqCtx.getProperty("ID"));
       oAction.execute().then(function () {
         var oRes = {};
-        try { oRes = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Ergebnis pruefen */ }
+        try { oRes = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Check result */ }
         if (!oRes.base64) { MessageBox.error("Der Server hat kein PDF geliefert."); return; }
         var sBin = atob(oRes.base64);
         var aBytes = new Uint8Array(sBin.length);

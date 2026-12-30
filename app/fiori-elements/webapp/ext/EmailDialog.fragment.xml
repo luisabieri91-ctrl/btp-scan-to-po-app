@@ -2,11 +2,11 @@
   xmlns="sap.m"
   xmlns:core="sap.ui.core">
   <!--
-    E-Mail-Rueckfrage aus dem Fiori-Elements List Report (Custom Action
-    "E-Mail senden"). Reines Layout – die Verdrahtung (Befuellen,
-    Validierung, Senden) macht die Controller Extension
-    ext/ListReportExt.js, damit dasselbe serverseitige Verhalten wie
-    im Freestyle-Dialog gilt (prepareInquiry / sendInquiry).
+    Email inquiry from the Fiori Elements List Report (custom action
+    "Send email"). Pure layout – the wiring (filling,
+    validation, sending) is done by the controller extension
+    ext/ListReportExt.js, so that the same server-side behaviour as
+    in the Freestyle dialog applies (prepareInquiry / sendInquiry).
   -->
   <Dialog id="feEmailDialog" title="E-Mail-Rückfrage" contentWidth="44rem" draggable="true">
     <content>

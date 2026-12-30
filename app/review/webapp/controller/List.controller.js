@@ -9,39 +9,39 @@ sap.ui.define([
   "sap/suite/ui/microchart/ColumnMicroChartData"
 ], function (Controller, MessageToast, MessageBox, Text, JSONModel, Filter, FilterOperator, ColumnMicroChartData) {
   "use strict";
-  // Listenansicht nach der SmartTable-Migration (LOCAL_RUN Abschnitt 13).
+  // List view after the SmartTable migration (LOCAL_RUN section 13).
   //
-  // Modell-Split: Die SmartTable + SmartFilterBar arbeiten mit dem
-  // OData-V2-Endpunkt (/odata/v2/scan-to-po) – Smart Controls brauchen
-  // ein V2-Modell als UNBENANNTES Modell. Darum setzt onInit das
-  // V2-Modell als Default-Modell dieser View (und zusaetzlich direkt
-  // auf den beiden Smart Controls); das V4-Modell der Komponente
-  // bleibt unter dem Namen "v4" erreichbar und bedient weiterhin:
-  // Upload-/Workflow-Aktionen, die Chart-Aggregation und – ueber die
-  // eigene View – die Detailansicht (dort gilt weiter das
-  // Komponenten-Default-Modell V4).
+  // Model split: the SmartTable + SmartFilterBar work with the
+  // OData V2 endpoint (/odata/v2/scan-to-po) – Smart Controls need
+  // a V2 model as the UNNAMED model. Therefore onInit sets the
+  // V2 model as the default model of this view (and additionally directly
+  // on the two Smart Controls); the V4 model of the component
+  // remains accessible under the name "v4" and continues to serve:
+  // upload/workflow actions, the chart aggregation and – via its
+  // own view – the detail view (there the component default
+  // model V4 continues to apply).
   //
-  // Die Eingaenge (F1 PDF-Upload / F1a Foto-Aufnahme / integrierte
-  // Beispiel-Angebote) erzeugen je einen neuen Antrag und rufen danach
-  // dieselbe CAP-Action uploadAndExtract auf. Unterschied ist nur
-  // sourceType + pageCount (Foto: Anzahl der Bilder, die serverseitig in
-  // Aufnahmereihenfolge zu einer PDF gemerged werden, F1c).
-  // Bei jeder Action wird die ID des aktiven Demo-Benutzers (Session-Modell)
-  // als userId mitgegeben – der Server prueft die Rolle (Funktionstrennung).
-  // Die Seite ist als Analytical List Page gestaltet: der Visual Filter
-  // (ColumnMicroChart, Betrag nach Filiale) wird per serverseitiger
-  // $apply-Aggregation (V4) aus ALLEN Antraegen berechnet; sein
-  // Filial-Filter wird in onBeforeRebindTable als zusaetzlicher Filter
-  // an die SmartTable-Bindung gegeben.
+  // The intake channels (F1 PDF upload / F1a photo capture / built-in
+  // example quotes) each create a new request and afterwards call
+  // the same CAP action uploadAndExtract. The only difference is
+  // sourceType + pageCount (photo: number of images that are merged server-side
+  // in capture order into one PDF, F1c).
+  // With every action, the ID of the active demo user (session model)
+  // is passed as userId – the server checks the role (segregation of duties).
+  // The page is designed as an Analytical List Page: the visual filter
+  // (ColumnMicroChart, amount by store) is calculated from ALL requests
+  // via server-side $apply aggregation (V4); its
+  // store filter is passed in onBeforeRebindTable as an additional filter
+  // to the SmartTable binding.
   var ROLES = { USER01: "Erfasser", USER02: "Pruefer", USER03: "Freigeber", USER04: "Einkaeufer" };
 
-  // Verstaendlichen Fehlertext aus einem OData-V4-Rejection-Fehler
-  // holen: Bei Aktionsfehlern im $batch traegt e.message oft nur das
-  // generische "Error" (so sah die Benutzerin einen leeren Error-
-  // Dialog), waehrend die echte deutsche Server-Meldung in
-  // e.error.message bzw. e.error.details[] steckt. Reihenfolge:
-  // Details -> error.message -> e.message; ein generisches "Error"
-  // wird nie allein angezeigt.
+  // Get an understandable error text from an OData V4 rejection error:
+  // For action errors in the $batch, e.message often carries only the
+  // generic "Error" (this is how the user saw an empty error
+  // dialog), while the real German server message is in
+  // e.error.message or e.error.details[]. Order:
+  // details -> error.message -> e.message; a generic "Error"
+  // is never displayed on its own.
   function fnErrorText(e) {
     if (!e) { return "Unbekannter Fehler."; }
     var oErr = e.error || {};
@@ -69,23 +69,23 @@ sap.ui.define([
       var oComponent = this.getOwnerComponent();
       var oView = this.getView();
       var oV2 = oComponent.getModel("v2");
-      // V2 als Default-Modell dieser View (SmartTable/SmartFilterBar
-      // lesen ihr OData-Modell unbenannt) und zusaetzlich direkt auf
-      // den Smart Controls gesetzt, damit sie nie das V4-Modell sehen.
-      // V4 bleibt als benanntes Modell "v4" fuer Aktionen/Chart.
+      // V2 as the default model of this view (SmartTable/SmartFilterBar
+      // read their OData model unnamed) and additionally set directly on
+      // the Smart Controls, so that they never see the V4 model.
+      // V4 remains as the named model "v4" for actions/chart.
       oView.setModel(oV2);
       oView.setModel(oComponent.getModel(), "v4");
       this.byId("smartTable").setModel(oV2);
       this.byId("smartFilterBar").setModel(oV2);
-      // Aktiver Filial-Filter des Visual Filters (Werksnummer oder "")
+      // Active store filter of the visual filter (plant number or "")
       this._sPlantFilter = "";
-      // Ausgewaehlte Zeilen der Grid Table als reine Datenobjekte
-      // (aus den V2-Kontexten); die Workflow-Aktionen laufen ueber V4.
+      // Selected rows of the Grid Table as plain data objects
+      // (from the V2 contexts); the workflow actions run via V4.
       this._aSelectedRows = [];
-      // View-Modell fuer die Listen-Aktions-Buttons: aktiv nur mit Auswahl
+      // View model for the list action buttons: active only with a selection
       oView.setModel(new JSONModel({ hasSelection: false }), "view");
-      // Aktive Saeule nach jedem Rendering markieren (die Saeulen werden
-      // bei jedem Refresh neu aufgebaut, die Markierung muss nachziehen)
+      // Mark the active column after every rendering (the columns are
+      // rebuilt on every refresh, the marker must follow)
       var oChart = this.byId("plantChart");
       if (oChart) {
         var that = this;
@@ -96,12 +96,12 @@ sap.ui.define([
       this._refreshAnalytics();
     },
 
-    // --- SmartTable: Rebind-Hook + Aktualisierung ---------------------------
+    // --- SmartTable: rebind hook + refresh ---------------------------
 
-    // Vor jedem (Re-)Bind der SmartTable: den Filial-Filter des Visual
-    // Filters als zusaetzlichen Filter an die Bindung geben (wird mit
-    // den SmartFilterBar-Filtern UND-verknuepft) und den Chart auf den
-    // aktuellen Datenstand ziehen.
+    // Before every (re)bind of the SmartTable: pass the store filter of the visual
+    // filter as an additional filter to the binding (is AND-combined with
+    // the SmartFilterBar filters) and pull the chart to the
+    // current data state.
     onBeforeRebindTable: function (oEvent) {
       var mParams = oEvent.getParameter("bindingParams");
       if (mParams && this._sPlantFilter) {
@@ -113,36 +113,36 @@ sap.ui.define([
       this._refreshPlantChart();
     },
 
-    // Spaltenbreiten der Grid Table (LOCAL_RUN Abschnitt 15): Die
-    // SmartTable-Standardbreiten schnitten die Nummern-Spalten ab
-    // ("10…" statt 100001) und liessen gleichzeitig grosse Luecken
-    // (v. a. in der Lieferanten-Spalte). Hier bekommt jede Spalte
-    // eine Breite nach ihrem laengsten Inhalt: Nummern
-    // (Lieferantennr./Filialnr.) knapp und vollstaendig sichtbar,
-    // Namen so breit wie ihr laengster Wert (die Eingabefelder
-    // teilen sich die Zelle mit einem Value-Help- bzw. Kalender-
-    // Icon, das ist eingerechnet), der Rest nach Textlaenge.
-    // Die Zuordnung laeuft ueber die Sortier-/Filter-Property der
-    // Spalte (von der SmartTable aus den LineItem-Annotationen
-    // gesetzt), nicht ueber die Position – so ueberlebt sie auch
-    // eine Personalisierungs-Sortierung der Spalten.
+    // Column widths of the Grid Table (LOCAL_RUN section 15): the
+    // SmartTable default widths cut off the number columns
+    // ("10…" instead of 100001) and at the same time left large gaps
+    // (esp. in the supplier column). Here each column gets
+    // a width according to its longest content: numbers
+    // (supplier no./store no.) tight and fully visible,
+    // names as wide as their longest value (the input fields
+    // share the cell with a value help or calendar
+    // icon, that is factored in), the rest by text length.
+    // The mapping runs via the sort/filter property of the
+    // column (set by the SmartTable from the LineItem annotations),
+    // not via the position – so it also survives
+    // a personalisation sorting of the columns.
     _columnWidths: {
-      quoteNumber: "10rem",     // Antragsnummer "ANG-2026-1301"
-      supplierId: "7.5rem",     // Lieferantennr. "100001"
-      supplierName: "17rem",    // Lieferant ("Druckerei PrintPlus
-                                // AG (Beispiel)" inkl. Icon)
-      plant: "6.5rem",          // Filialnr. "1000"
-      storeName: "15rem",       // Filiale ("Filiale Zürich
+      quoteNumber: "10rem",     // Request number "ANG-2026-1301"
+      supplierId: "7.5rem",     // Supplier no. "100001"
+      supplierName: "17rem",    // Supplier ("Druckerei PrintPlus
+                                // AG (Beispiel)" incl. icon)
+      plant: "6.5rem",          // Store no. "1000"
+      storeName: "15rem",       // Store ("Filiale Zürich
                                 // Oerlikon (Beispiel)")
-      totalAmount: "9.5rem",    // Betrag (Zahl + Waehrungskuerzel;
-                                // die Kuerzel-Breite selbst regelt
-                                // eine CSS-Regel in style.css)
+      totalAmount: "9.5rem",    // Amount (number + currency code;
+                                // the code width itself is governed by
+                                // a CSS rule in style.css)
       statusText: "10rem",      // Status ("Bestellung angelegt")
-      sourceType: "6rem",       // Quelle
-      poNumber: "7.5rem",       // PO-Nummer "4500000101"
-      paymentTerms: "13rem",    // Zahlungsbedingung
-      quoteDate: "10rem"        // Angebotsdatum (Datumsfeld inkl.
-                                // Kalender-Icon)
+      sourceType: "6rem",       // Source
+      poNumber: "7.5rem",       // PO number "4500000101"
+      paymentTerms: "13rem",    // Payment terms
+      quoteDate: "10rem"        // Quote date (date field incl.
+                                // calendar icon)
     },
 
     _applyColumnWidths: function () {
@@ -158,38 +158,38 @@ sap.ui.define([
       });
     },
 
-    // Nur-Lesen-Spalten der Liste (LOCAL_RUN Abschnitt 24): Diese
-    // Felder werden NICHT per Zellen-Editierung gepflegt, sondern sind
-    // systemgeneriert (Antragsnummer, PO-Nummer), Stammdaten
-    // (Lieferant/Filiale: Nummer + Name), prozessgesteuert (Status –
-    // Aenderung nur ueber die Workflow-Buttons Als geprueft markieren /
-    // Freigeben / Bestellung anlegen) oder ein Herkunftsvermerk
-    // (Quelle). Die SmartTable wuerde fuer sie sonst wie fuer alle
-    // LineItem-Felder Eingabefelder rendern; hier wird ihr Spalten-
-    // Template durch ein reines Anzeige-Template (sap.m.Text mit
-    // derselben Bindung) ersetzt. Editierbar bleiben die
-    // Zahlungsbedingung, das Angebotsdatum und – seit Abschnitt 27
-    // auf ausdruecklichen Wunsch der Anwenderin – wieder der Betrag.
+    // Read-only columns of the list (LOCAL_RUN section 24): these
+    // fields are NOT maintained via cell editing, but are
+    // system-generated (request number, PO number), master data
+    // (supplier/store: number + name), process-controlled (status –
+    // change only via the workflow buttons Mark as reviewed /
+    // Release / Create purchase order) or an origin note
+    // (source). The SmartTable would otherwise render input fields
+    // for them as for all LineItem fields; here their column
+    // template is replaced by a pure display template (sap.m.Text with
+    // the same binding). Editable remain the
+    // payment terms, the quote date and – since section 27,
+    // at the express request of the user – the amount again.
     _readOnlyProps: {
-      quoteNumber: true,   // Antragsnummer (systemgeneriert)
-      supplierId: true,    // Lieferantennr. (Stammdaten)
-      supplierName: true,  // Lieferant (Stammdaten)
-      plant: true,         // Filialnr. (Stammdaten)
-      storeName: true,     // Filiale (Stammdaten)
-      // totalAmount (Betrag) ist seit Abschnitt 27 wieder editierbar
-      // (Vorgabe der Anwenderin) und steht darum NICHT in dieser Liste.
-      statusText: true,    // Status (nur ueber Workflow-Buttons)
-      sourceType: true,    // Quelle (Herkunftsvermerk des Eingangs)
-      poNumber: true       // PO-Nummer (vom Bestell-Service vergeben)
+      quoteNumber: true,   // Request number (system-generated)
+      supplierId: true,    // Supplier no. (master data)
+      supplierName: true,  // Supplier (master data)
+      plant: true,         // Store no. (master data)
+      storeName: true,     // Store (master data)
+      // totalAmount (amount) has been editable again since section 27
+      // (requirement of the user) and is therefore NOT in this list.
+      statusText: true,    // Status (only via workflow buttons)
+      sourceType: true,    // Source (origin note of the intake)
+      poNumber: true       // PO number (assigned by the PO service)
     },
 
-    // Anzeige-Template aus dem bisherigen Eingabe-Template ableiten:
-    // Die Wert-Bindung (Pfad/Parts inkl. OData-Typ und Formatierung)
-    // wird 1:1 uebernommen, damit die Anzeige exakt dem bisherigen
-    // Feldinhalt entspricht. Hat das Eingabefeld eine Description-
-    // Bindung (Betrag: Waehrungskuerzel "CHF"), wird sie als zweiter
-    // Bindungs-Part angehaengt und per Formatter hinter den formatierten
-    // Wert gesetzt ("1,312.00 CHF" wie in der Eingabe-Anzeige).
+    // Derive the display template from the previous input template:
+    // The value binding (path/parts incl. OData type and formatting)
+    // is adopted 1:1, so that the display corresponds exactly to the previous
+    // field content. If the input field has a description
+    // binding (amount: currency code "CHF"), it is appended as a second
+    // binding part and placed by the formatter behind the formatted
+    // value ("1,312.00 CHF" as in the input display).
     _makeReadOnlyTemplate: function (oTpl) {
       var oValue = oTpl.getBindingInfo("value");
       if (!oValue) { return null; }
@@ -207,9 +207,9 @@ sap.ui.define([
           text: {
             parts: [oAmtPart, oUnitPart],
             formatter: function (vAmount, sUnit) {
-              // Die Part-Werte liefert das Composite-Binding bereits
-              // durch ihre OData-Typen formatiert (z. B. "1,312.00") –
-              // hier nur noch mit dem Kuerzel zusammenfuegen.
+              // The composite binding already delivers the part values
+              // formatted by their OData types (e.g. "1,312.00") –
+              // here only join them with the code.
               var sAmt = vAmount == null ? "" : String(vAmount);
               return sUnit ? sAmt + " " + sUnit : sAmt;
             }
@@ -221,10 +221,10 @@ sap.ui.define([
       return new Text({ wrapping: false, text: oBI });
     },
 
-    // In allen Nur-Lesen-Spalten das Eingabe-Template durch das
-    // Anzeige-Template ersetzen. Laeuft bei jedem Rebind/Rendering
-    // erneut mit (die SmartTable kann Spalten neu aufbauen); bereits
-    // ersetzte Spalten (Template ist schon ein Text) bleiben unveraendert.
+    // In all read-only columns, replace the input template with the
+    // display template. Runs again on every rebind/rendering
+    // (the SmartTable can rebuild columns); columns already
+    // replaced (template is already a Text) remain unchanged.
     _applyReadOnlyColumns: function () {
       var oTable = this.byId("innerTable");
       if (!oTable) { return; }
@@ -244,15 +244,15 @@ sap.ui.define([
       this.byId("smartTable").rebindTable(true);
     },
 
-    // --- Zellen-Bearbeitung (OData V2, direkt auf aktive Instanzen) ---------
+    // --- Cell editing (OData V2, directly on active instances) ---------
 
-    // Die SmartTable laesst die Zellen direkt bearbeiten (editable=true);
-    // die Aenderungen sammelt das OData-V2-Modell und schickt sie erst
-    // mit submitChanges() als $batch-Changeset an den Server. Grundlage
-    // ist das direkte MERGE auf AKTIVE Instanzen, das der Service per
-    // @odata.draft.bypass erlaubt – es wird KEIN Draft durchlaufen
-    // (keine Draft-Isolation, keine Aktivierung; Aenderungen sind
-    // sofort aktiv). Uebernommen aus der SmartTable-Versuchsseite.
+    // The SmartTable lets the cells be edited directly (editable=true);
+    // the OData V2 model collects the changes and only sends them
+    // with submitChanges() as a $batch changeset to the server. The basis
+    // is the direct MERGE on ACTIVE instances, which the service allows
+    // via @odata.draft.bypass – NO draft is run through
+    // (no draft isolation, no activation; changes are
+    // active immediately). Adopted from the SmartTable test page.
     onSaveChanges: function () {
       var oModel = this.getView().getModel("v2");
       if (!oModel.hasPendingChanges()) {
@@ -273,7 +273,7 @@ sap.ui.define([
                 try {
                   var oBody = JSON.parse(oChange.response.body);
                   sMsg += ": " + ((oBody.error && oBody.error.message && oBody.error.message.value) || "");
-                } catch (e) { /* Rohmeldung reicht */ }
+                } catch (e) { /* Raw message is enough */ }
                 aErrors.push(sMsg);
               }
             });
@@ -285,7 +285,7 @@ sap.ui.define([
             MessageBox.error("Speichern fehlgeschlagen:\n" + aErrors.join("\n"));
           } else {
             MessageToast.show("Änderungen gespeichert.");
-            // Betraege koennen sich geaendert haben -> Chart nachziehen
+            // Amounts may have changed -> refresh the chart
             that._refreshPlantChart();
           }
         },
@@ -302,9 +302,9 @@ sap.ui.define([
       MessageToast.show("Änderungen verworfen.");
     },
 
-    // --- Analytical-Teil: Saeulen-Chart --------------------------------------
+    // --- Analytical part: column chart --------------------------------------
 
-    // Kurzes Format fuer die Chart-Werte: ganze Franken ohne Dezimalen
+    // Short format for the chart values: whole francs without decimals
     // ("CHF 5'588").
     _fmtCHF: function (v) {
       return "CHF " + Number(v || 0).toLocaleString("de-CH",
@@ -315,10 +315,10 @@ sap.ui.define([
       return this._refreshPlantChart();
     },
 
-    // Chart-Daten per serverseitiger Aggregation ueber das V4-Modell:
-    // $apply mit groupby((plant, storeName), aggregate(totalAmount
-    // with sum)) – der Server rechnet, die Saeulen zeigen also immer
-    // den aktuellen Gesamtbetrag pro Filiale (keine hartcodierten Werte).
+    // Chart data via server-side aggregation over the V4 model:
+    // $apply with groupby((plant, storeName), aggregate(totalAmount
+    // with sum)) – the server calculates, so the columns always show
+    // the current total amount per store (no hard-coded values).
     _refreshPlantChart: function () {
       var oModel = this.getView().getModel("v4");
       if (!oModel) { return Promise.resolve(); }
@@ -339,11 +339,11 @@ sap.ui.define([
           };
         });
         that._renderPlantChart(aRows);
-      }).catch(function () { /* Chart ist Anzeige, kein Blocker */ });
+      }).catch(function () { /* Chart is display only, not a blocker */ });
     },
 
-    // Anzeigename einer Filiale fuer das Saeulen-Label: "Filiale
-    // Zürich HB (Beispiel)" -> "Zürich HB" (das Werk kommt davor).
+    // Display name of a store for the column label: "Filiale
+    // Zürich HB (Beispiel)" -> "Zürich HB" (the plant comes before it).
     _plantShortName: function (oRow) {
       var s = (oRow.storeName || "")
         .replace(/^Filiale\s+/i, "")
@@ -351,12 +351,12 @@ sap.ui.define([
       return s || oRow.plant;
     },
 
-    // Visual Filter als echtes UI5-Control (ColumnMicroChart):
-    // eine vertikale Saeule pro Filiale mit Betrag > 0, Hoehe
-    // proportional zum Filial-Gesamtbetrag. Der volle Betrag steht
-    // als displayValue ueber der Saeule ("CHF 5'588") – anders als
-    // bei einer Donut-Legende wird nichts abgeschnitten.
-    // Bewusst nur EIN Visual Filter: Betrag nach Filiale.
+    // Visual filter as a real UI5 control (ColumnMicroChart):
+    // one vertical column per store with amount > 0, height
+    // proportional to the store total. The full amount stands
+    // as displayValue above the column ("CHF 5'588") – unlike
+    // with a donut legend, nothing is cut off.
+    // Deliberately only ONE visual filter: amount by store.
     _renderPlantChart: function (aRows) {
       var oChart = this.byId("plantChart");
       var oEmpty = this.byId("plantEmpty");
@@ -380,8 +380,8 @@ sap.ui.define([
           color: "Neutral",
           press: [this.onPlantColumnPress, this]
         });
-        // Werk + Filialname an der Saeule merken (fuer press-Handler
-        // und die Aktiv-Markierung)
+        // Remember plant + store name on the column (for press handler
+        // and the active marker)
         oCol.data("plant", r.plant);
         oCol.data("storeName", r.storeName || "");
         oChart.addColumn(oCol);
@@ -389,10 +389,10 @@ sap.ui.define([
       this._markActiveColumn();
     },
 
-    // Die Saeule des aktiven Filial-Filters wird per CSS-Klasse auf
-    // ihrem DOM-Element markiert (ColumnMicroChartData hat keinen
-    // eigenen Selected-Zustand). Laeuft nach jedem Chart-Rendering
-    // (Event-Delegate in onInit) und nach jeder Filteraenderung.
+    // The column of the active store filter is marked via a CSS class on
+    // its DOM element (ColumnMicroChartData has no
+    // own selected state). Runs after every chart rendering
+    // (event delegate in onInit) and after every filter change.
     _markActiveColumn: function () {
       var oChart = this.byId("plantChart");
       if (!oChart) { return; }
@@ -405,10 +405,10 @@ sap.ui.define([
       });
     },
 
-    // Saeule angeklickt: der Visual Filter ist ein Einzel-Filial-
-    // Filter. Klick auf eine inaktive Saeule setzt den Filial-Filter;
-    // erneuter Klick auf die aktive Saeule hebt den Filter auf.
-    // Wirksam wird er ueber onBeforeRebindTable beim naechsten Rebind.
+    // Column clicked: the visual filter is a single-store
+    // filter. Clicking an inactive column sets the store filter;
+    // clicking the active column again removes the filter.
+    // It takes effect via onBeforeRebindTable at the next rebind.
     onPlantColumnPress: function (oEvent) {
       var oCol = oEvent.getSource();
       var sPlant = oCol.data("plant");
@@ -417,7 +417,7 @@ sap.ui.define([
       this._markActiveColumn();
     },
 
-    // "Alle anzeigen" am Visual Filter: Filial-Filter zuruecksetzen
+    // "Show all" on the visual filter: reset the store filter
     onResetPlantFilter: function () {
       this._sPlantFilter = "";
       this._refreshTable();
@@ -425,12 +425,12 @@ sap.ui.define([
       this._markActiveColumn();
     },
 
-    // --- Navigation in die Detailansicht ------------------------------------
+    // --- Navigation to the detail view ------------------------------------
 
-    // Navigations-Row-Action (Pfeil am Zeilenende) der Grid Table:
-    // fuehrt in die bestehende Detailansicht (OData V4, Route mit
-    // ID + IsActiveEntity wie bisher). Ein einfacher Klick in eine
-    // Zelle navigiert bewusst NICHT – er soll bearbeiten.
+    // Navigation row action (arrow at the end of the row) of the Grid Table:
+    // leads to the existing detail view (OData V4, route with
+    // ID + IsActiveEntity as before). A simple click into a
+    // cell deliberately does NOT navigate – it is meant to edit.
     onNavPress: function (oEvent) {
       var oCtx = null;
       var oRow = oEvent.getParameter("row");
@@ -448,19 +448,19 @@ sap.ui.define([
 
     _navToDetail: function (oReq) {
       if (!oReq || !oReq.ID) { return; }
-      // Draft-faehige Entitaet: der Schluessel besteht aus ID + IsActiveEntity,
-      // beide Werte muessen in die Route, damit die Detailansicht exakt die
-      // angeklickte (aktive oder Draft-)Instanz binden kann.
+      // Draft-enabled entity: the key consists of ID + IsActiveEntity,
+      // both values must go into the route so that the detail view can bind exactly the
+      // clicked (active or draft) instance.
       this.getOwnerComponent().getRouter().navTo("detail", {
         ID: oReq.ID,
         IsActiveEntity: String(oReq.IsActiveEntity === true)
       });
     },
 
-    // --- Auswahl + Workflow-Aktionen auf der Auswahl -------------------------
+    // --- Selection + workflow actions on the selection -------------------------
 
-    // Auswahl in der Grid Table -> Datenobjekte merken (fuer die
-    // Workflow-Aktionen) und Aktions-Buttons aktivieren
+    // Selection in the Grid Table -> remember data objects (for the
+    // workflow actions) and activate the action buttons
     onRowSelectionChange: function () {
       var oTable = this.byId("innerTable");
       var aRows = [];
@@ -478,13 +478,13 @@ sap.ui.define([
       this.getView().getModel("view").setProperty("/hasSelection", false);
     },
 
-    // Generischer Ablauf fuer die Workflow-Aktionen auf der Auswahl:
-    // pro Antrag Status-Vorpruefung (Ueberspringen mit Grund), sonst die
-    // CAP-Action ueber das V4-Modell mit der aktuellen Demo-Benutzer-ID
-    // aufrufen (ungebundene Action, requestID als Parameter – wie der
-    // E-Mail-Import in der Inbox). Der Server erzwingt Rollen +
-    // Vier-Augen-Regeln; Ablehnungen werden mit der Server-Meldung im
-    // Ergebnis-Dialog ausgewiesen.
+    // Generic flow for the workflow actions on the selection:
+    // per request a status pre-check (skip with reason), otherwise call
+    // the CAP action via the V4 model with the current demo user ID
+    // (unbound action, requestID as parameter – like the
+    // email import in the inbox). The server enforces roles +
+    // four-eyes rules; rejections are shown with the server message in the
+    // result dialog.
     _runBulkAction: function (oCfg) {
       var aRows = (this._aSelectedRows || []).slice();
       if (!aRows.length) { return; }
@@ -518,8 +518,8 @@ sap.ui.define([
       });
     },
 
-    // Listen-Aktion "Pruefen": Status Entwurf -> Geprueft (nur Pruefer,
-    // Erfasser != Pruefer; Positionen < 0.80 muessen vorher bestaetigt sein)
+    // List action "Review": status Entwurf -> Geprueft (reviewer only,
+    // creator != reviewer; items < 0.80 must be confirmed beforehand)
     onReviewSelected: function () {
       this._runBulkAction({
         title: "Prüfen",
@@ -530,8 +530,8 @@ sap.ui.define([
       });
     },
 
-    // Listen-Aktion "Genehmigen": Status Geprueft -> Freigegeben
-    // (nur Freigeber, Pruefer != Freigeber)
+    // List action "Approve": status Geprueft -> Freigegeben
+    // (approver only, reviewer != approver)
     onReleaseSelected: function () {
       this._runBulkAction({
         title: "Genehmigen",
@@ -542,11 +542,11 @@ sap.ui.define([
       });
     },
 
-    // Listen-Aktion: fuer jeden ausgewaehlten Antrag im Status
-    // "Freigegeben" die Bestellung anlegen (ab Freigabe darf das jeder
-    // Benutzer; poCreatedBy = aktuell gewaehlter Demo-Benutzer). Andere
-    // Status werden uebersprungen. Am Ende erscheint eine Ergebnisliste
-    // pro Antrag: Bestellnummer oder Blockier-Grund.
+    // List action: for each selected request in status
+    // "Freigegeben" create the purchase order (from approval onwards any
+    // user may do this; poCreatedBy = currently selected demo user). Other
+    // statuses are skipped. At the end a result list appears
+    // per request: PO number or blocking reason.
     onCreatePoForSelected: function () {
       var aRows = (this._aSelectedRows || []).slice();
       if (!aRows.length) { return; }
@@ -566,12 +566,12 @@ sap.ui.define([
           oAction.setParameter("userId", sUserId);
           return oAction.execute().then(function () {
             var oRes = {};
-            try { oRes = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Ergebnis optional */ }
+            try { oRes = oAction.getBoundContext().getObject() || {}; } catch (e) { /* Result optional */ }
             if (oRes.poNumber) {
               aLines.push("• " + sLabel + ": Bestellung " + oRes.poNumber + " angelegt");
             } else {
-              // Server liefert die RETURN-Tabelle auch im Fehlerfall:
-              // erste E-Meldung als Blockier-Grund anzeigen.
+              // The server delivers the RETURN table also in the error case:
+              // show the first E message as the blocking reason.
               aLines.push("• " + sLabel + ": nicht angelegt – " + (oRes.message || "Fehler bei der Anlage"));
             }
           }).catch(function (e) {
@@ -588,12 +588,12 @@ sap.ui.define([
       });
     },
 
-    // --- Eingaenge (Upload / Foto / Beispiele) --------------------------------
+    // --- Intake channels (upload / photo / examples) --------------------------------
 
     onAfterRendering: function () {
       var that = this;
-      // Spaltenbreiten auch nach dem Rendering sicher anwenden
-      // (falls die Spalten beim ersten Rebind noch nicht standen)
+      // Apply the column widths safely also after rendering
+      // (in case the columns were not there yet at the first rebind)
       this._applyColumnWidths();
       this._applyReadOnlyColumns();
       [["scan2poPhotoInput", "Photo"], ["scan2poPdfInput", "PDF"]].forEach(function (pair) {
@@ -602,13 +602,13 @@ sap.ui.define([
           el._scan2poBound = true;
           el.addEventListener("change", function () {
             that._onFilesSelected(el.files, pair[1]);
-            el.value = ""; // gleiche Datei danach erneut waehlbar machen
+            el.value = ""; // make the same file selectable again afterwards
           });
         }
       });
     },
 
-    // Demo-Benutzer wechseln: Rolle im Session-Modell synchron halten
+    // Switch demo user: keep the role in the session model in sync
     onUserChange: function (oEvent) {
       var sId = oEvent.getParameter("selectedItem").getKey();
       var oSession = this.getOwnerComponent().getModel("session");
@@ -624,15 +624,15 @@ sap.ui.define([
       this.getOwnerComponent().getRouter().navTo("inbox");
     },
 
-    // capture="environment" im Input oeffnet auf dem Handy direkt die Kamera
+    // capture="environment" in the input opens the camera directly on the phone
     onPhotoPress: function () { document.getElementById("scan2poPhotoInput").click(); },
     onPdfPress: function () { document.getElementById("scan2poPdfInput").click(); },
 
-    // Integrierte Beispiel-Angebote: kein Dateizugriff noetig, die Szenarien
-    // laufen durch dieselbe Pipeline (Extraktion ist Mock, Variante waehlt
-    // das Szenario):
-    //  A = Standard-Angebot (Happy Path), B = Angebot mit Problemen
-    //  (Ausnahmen bei der Bestellanlage), C = Abgelaufen / Betrieb geschlossen.
+    // Built-in example quotes: no file access needed, the scenarios
+    // run through the same pipeline (extraction is a mock, the variant selects
+    // the scenario):
+    //  A = standard quote (happy path), B = quote with problems
+    //  (exceptions at PO creation), C = expired / plant closed.
     onSampleA: function () {
       this._createAndExtract({ fileName: "beispielrechnung.pdf", sourceType: "PDF", pageCount: 1, sample: true, variant: "retail", label: "Beispiel A (Standard-Angebot)" });
     },
@@ -654,13 +654,13 @@ sap.ui.define([
       var aFiles = Array.prototype.slice.call(files);
       var oFile = aFiles[0];
       var that = this;
-      // Bei mehreren Fotos nur den ersten Namen anzeigen, Rest als "+n"
+      // With several photos show only the first name, the rest as "+n"
       var sName = aFiles.length > 1 ? oFile.name + " (+" + (aFiles.length - 1) + ")" : oFile.name;
-      // Datei-Guard + Bytes der ERSTEN Datei lesen: Der Guard laeuft
-      // hier VOR jeder Antrag-Anlage (bei Ablehnung entsteht gar kein
-      // Antrag) und der Server prueft bei der Uebernahme erneut. Nur
-      // die erste Datei wird als Original-Beleg gespeichert (bei
-      // mehreren Fotos zaehlt das erste – dokumentierte Demo-Grenze).
+      // File guard + read the bytes of the FIRST file: the guard runs
+      // here BEFORE any request creation (on rejection no request
+      // is created at all) and the server checks again on takeover. Only
+      // the first file is stored as the original document (with
+      // several photos the first one counts – documented demo limit).
       oFile.arrayBuffer().then(function (buf) {
         var sError = that._checkUploadBytes(buf);
         if (sError) { MessageBox.error(sError); return; }
@@ -678,10 +678,10 @@ sap.ui.define([
       });
     },
 
-    // Clientseitiger Datei-Guard (Spiegel der Server-Pruefung in
-    // srv/service.js): Whitelist PDF/JPG/PNG ueber die Magic Bytes –
-    // eine umbenannte Textdatei wird erkannt – plus 10-MB-Limit.
-    // Typ-/Groessen-Sanity-Guard, KEIN Virenscan.
+    // Client-side file guard (mirror of the server check in
+    // srv/service.js): whitelist PDF/JPG/PNG via the magic bytes –
+    // a renamed text file is detected – plus 10 MB limit.
+    // Type/size sanity guard, NOT a virus scan.
     _checkUploadBytes: function (buf) {
       if (buf.byteLength > 10 * 1024 * 1024) {
         return "Datei zu gross: Maximal 10 MB sind erlaubt.";
@@ -723,8 +723,8 @@ sap.ui.define([
         oAction.setParameter("pageCount", oInfo.pageCount);
         oAction.setParameter("userId", that._userId());
         oAction.setParameter("variant", oInfo.variant || "retail");
-        // Original-Beleg (nur echte Uploads): Bytes gehen an den Server,
-        // der sie nach dem Datei-Guard als SourceDocument ablegt.
+        // Original document (only real uploads): bytes go to the server,
+        // which stores them as a SourceDocument after the file guard.
         if (oInfo.fileContent) {
           oAction.setParameter("fileContent", oInfo.fileContent);
           oAction.setParameter("fileMimeType", oInfo.fileMimeType || "");
@@ -736,7 +736,7 @@ sap.ui.define([
           : (oInfo.sourceType === "Photo"
             ? oInfo.pageCount + " Foto(s) übernommen – zu PDF gemerged, Extraktion (Mock) abgeschlossen"
             : "PDF übernommen – Extraktion (Mock) abgeschlossen"));
-        // SmartTable + Chart auf den neuen Datenstand ziehen
+        // Pull SmartTable + chart to the new data state
         that._refreshTable();
         that._refreshAnalytics();
       }).catch(function (e) {

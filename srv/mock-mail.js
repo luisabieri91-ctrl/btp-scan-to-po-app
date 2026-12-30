@@ -1,14 +1,14 @@
 'use strict';
 /**
- * Mock fuer das Einkaufs-Postfach (E-Mail-Eingang als dritter Intake-Kanal
- * neben PDF-Upload und Foto). In Produktion: Postfach per Graph/IMAP oder
- * SAP Cloud Integration abrufen, Anhang an die DOX-Pipeline uebergeben.
- * Hier: drei Fixture-Mails, davon zwei mit Angebot (importierbar) und eine
- * irrelevante Werbemail (nicht importierbar – Filter-Demo).
+ * Mock for the purchasing mailbox (e-mail intake as the third intake channel
+ * alongside PDF upload and photo). In production: fetch the mailbox via Graph/IMAP or
+ * SAP Cloud Integration, pass the attachment to the DOX pipeline.
+ * Here: three fixture e-mails, two of them with a quote (importable) and one
+ * irrelevant advertising e-mail (not importable – filter demo).
  *
- * Der Import-Status (welche Mail bereits importiert wurde, auf welchen
- * Antrag) wird prozesslokal in einer Map gehalten – Mock-Verhalten:
- * nach einem Server-Neustart sind alle Mails wieder "nicht importiert".
+ * The import status (which e-mail has already been imported, into which
+ * request) is kept process-locally in a map – mock behaviour:
+ * after a server restart, all e-mails are "not imported" again.
  */
 const MAILS = [
   {
@@ -18,7 +18,7 @@ const MAILS = [
     receivedAt: '2026-12-28T08:15:00Z',
     attachmentName: 'Angebot_RetailBedarf_AG.pdf',
     hasQuote: true,
-    variant: 'retail', // Extraktion identisch zum PDF-Pfad
+    variant: 'retail', // Extraction identical to the PDF path
   },
   {
     ID: 'MAIL-002',
@@ -27,7 +27,7 @@ const MAILS = [
     receivedAt: '2026-12-28T07:02:00Z',
     attachmentName: 'Angebot_BaeckereiMuster.pdf',
     hasQuote: true,
-    variant: 'bakery', // kleineres Angebot, eine Position < 0.80
+    variant: 'bakery', // smaller quote, one item < 0.80
   },
   {
     ID: 'MAIL-003',
@@ -35,12 +35,12 @@ const MAILS = [
     subject: 'Newsletter: Winteraktionen und Rabatte',
     receivedAt: '2026-12-27T18:40:00Z',
     attachmentName: null,
-    hasQuote: false, // kein Angebot -> Import wird serverseitig abgelehnt
+    hasQuote: false, // no quote -> import is rejected server-side
     variant: null,
   },
 ];
 
-const importedRequests = new Map(); // emailId -> requestID (prozesslokal)
+const importedRequests = new Map(); // emailId -> requestID (process-local)
 
 module.exports = {
   list() {
